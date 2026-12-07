@@ -32,7 +32,7 @@ Before touching a single DiT weight, [stage14_fast_patch.py](f1/patches/stage14_
 | **Stage 4: `TurboVAED` 1080p (4-GPU Node-0)** | `583.97 s` cold / `~144 s` active | **`7.48 s` cold / `7.01 s` warm** | **`83.3×` cold / `20.5×` active** | **BIT-EXACT `max_uint8_diff = 0`** across all `1.56B` RGB bytes (`249×1088×1920×3`) |
 | **Stage 4: `TurboVAED` 1080p (8-GPU 2-Node)** | `583.97 s` cold / `~144 s` active | **`5.58 s` cold / `4.57 s` warm** | **`127.8×` cold / `31.5×` active** | **BIT-EXACT `max_uint8_diff = 0`** across all `1.56B` RGB bytes |
 
-- **New Fair System Baseline (`8× A100-80GB`, Warm):** **`~705 s`** (with **`97.6%`** now pure Stage 2 Base DiT `582.9 s` + Stage 3 Refiner `105.3 s` — Amdahl's Law completely unblocked for F1 distillation!).
+- **New Fair System Baseline (`8× A100-80GB`, Warm):** **`~701 s` (`11.7 min` = `1.56 A100-hrs/clip`)**, with **`98.1%`** now pure Stage 2 Base DiT (`582.9 s`) + Stage 3 Refiner (`105.3 s`) — Amdahl's Law completely unblocked for F1 distillation! *(See [docs/F1_MASTER_PLAN.md](docs/F1_MASTER_PLAN.md) for the empirically recalibrated GPU-hour ledger and 3 compute budget tiers.)*
 
 ---
 

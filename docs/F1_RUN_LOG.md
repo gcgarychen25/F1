@@ -44,5 +44,13 @@
   - **4-GPU Single-Node Chunk-Parallel (Node 0 NVLink):** `7.48 s` cold / **`7.01 s` warm** (`40.70 GB` peak, **`20.5×`** vs baseline active) — **BIT-EXACT `max_uint8_diff = 0`** across all `1,560,622,080` RGB bytes!
   - **8-GPU 2-Node Chunk-Parallel:** `5.58 s` cold / **`4.57 s` warm** (`37.46 GB` peak, **`31.5×`** vs baseline active / **`127.8×`** vs cold) — **BIT-EXACT `max_uint8_diff = 0`**!
 - **Receipts:** `output/stage05-amdahl-fixes/job-62823790/{bench_stage05_results.json, f1-bench05-62823790.log}`.
-- **Next (Week 1):** Build the locked 100-prompt stratified benchmark suite & eval harness (`W1-T2`) + `TeaCache` baseline (`W1-T3`) + latent-only Teacher ODE trajectory generator (`W1-T4`, skipping VAE decode!).
+- **Next (Week 1):** Build the locked 100-prompt stratified benchmark suite & eval harness (`W1-T2`) + `TeaCache` baseline (`W1-T3`) + `W1-T4a` 50-vs-100 step `FlowUniPC` Teacher parity probe + latent-only Teacher ODE trajectory generator (`W1-T4`).
+
+## 2026-12-07 — Empirical Recalibration of `F1_MASTER_PLAN.md` & GPU-Hour Ledger
+
+- Audited `configs/magi2_preview.json` & `configs/magi2_refiner.json` alongside measured `Job 62821294` + `Job 62823790` timings and replaced all pre-profiling estimates (`~3 min` / `0.40 A100-hrs/clip` assumption) with measured Perlmutter unit costs:
+  - **Fair System Baseline full 10s 1080p clip (`8× A100-80GB`):** **`~701 s` (`11.7 min`, `1.56 A100-hrs/clip`)** — `3.9×` heavier than the pre-profiling guess because `MAGI-2-preview` executes all `100` Base steps with `2×` CFG (`use_dynamic_cfg=false`, `5.829 s/step`).
+  - **Refiner VRAM constraint caught:** `Job 62821294` peaked at `45.94 GB` alloc / `57.65 GB` reserved during Refiner inference at `cp=8` (`514K` tokens), invalidating single-GPU `DP=8` training for `W1-T7` (`W1-T7` recalibrated to `cp=8`, `~170–230 A100-hrs`).
+  - **Added `W1-T4a` Gate (`~8–10` A100-hrs):** `FlowUniPC` `50`-step vs `100`-step parity probe to legitimately halve `W1-T4` trajectory cost before launching multi-node trace generation, and added 3 explicit compute tiers (`Tier 1 ~7,000`, `Tier 2 Recommended ~3,080–3,560`, `Tier 3 Lean ~1,650–1,950` A100-hrs) with a compute budget check.
+
 
