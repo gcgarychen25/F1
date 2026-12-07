@@ -1,0 +1,86 @@
+{
+  "meta": {
+    "slurm_job_id": "62823790",
+    "world_size": 8,
+    "gpu_name": "NVIDIA A100-SXM4-80GB",
+    "torch": "2.9.0a0+145a3a7bda.nv25.10",
+    "cuda": "13.0",
+    "patch_info": {
+      "fla": {
+        "fla_available": true,
+        "bound": true,
+        "error": null,
+        "fla_version": "0.6.1"
+      },
+      "cache_null_emb": true,
+      "turbo_vae_eager": true,
+      "turbo_vae_parallel": true,
+      "cache_dir": "$PSCRATCH/f1/cache"
+    }
+  },
+  "stage1_text_encoder": {
+    "active_kernel": "fla.ops.gated_delta_rule.chunk.chunk_gated_delta_rule",
+    "model_load_s": 97.318,
+    "prompt_tokens": 1349,
+    "prompt_shape": [
+      1,
+      1349,
+      5120
+    ],
+    "null_shape": [
+      1,
+      429,
+      5120
+    ],
+    "baseline_job62821294_prompt_s": 102.149,
+    "baseline_job62821294_null_s": 96.547,
+    "baseline_job62821294_total_s": 198.696,
+    "fla_prompt_cold_s": 53.863,
+    "fla_prompt_warm_s": 0.382,
+    "fla_null_compute_s": 0.154,
+    "null_disk_cache_load_s": 0.0056,
+    "null_cache_file": "$PSCRATCH/f1/cache/null_text_emb_40e17610109da55e.pt",
+    "short_prompt_tokens": 285,
+    "short_torch_s": 0.477,
+    "short_fla_s": 0.118,
+    "short_speedup_x": 4.05,
+    "parity_cos_mean": 0.999252,
+    "parity_cos_min": 0.836809,
+    "parity_max_abs_diff": 4.0,
+    "parity_mean_abs_diff": 0.023312,
+    "stage1_warm_total_est_s": 0.388,
+    "stage1_speedup_vs_62821294_x": 512.12
+  },
+  "stage4_turbo_vae": {
+    "vae_load_s": 1.917,
+    "latent_shape": [
+      1,
+      48,
+      63,
+      68,
+      120
+    ],
+    "output_shape": [
+      249,
+      1088,
+      1920,
+      3
+    ],
+    "baseline_job62821294_cold_s": 583.971,
+    "baseline_job62821294_active_s": 144.0,
+    "eager_1gpu_cold_s": 25.342,
+    "eager_1gpu_warm_s": 22.147,
+    "eager_1gpu_peak_gb": 40.554,
+    "parallel_4gpu_cold_s": 7.475,
+    "parallel_4gpu_warm_s": 7.011,
+    "parallel_4gpu_peak_gb": 40.7,
+    "parallel_4gpu_max_uint8_diff": 0,
+    "parallel_8gpu_cold_s": 5.581,
+    "parallel_8gpu_warm_s": 4.57,
+    "parallel_8gpu_peak_gb": 37.463,
+    "parallel_8gpu_max_uint8_diff": 0,
+    "speedup_8gpu_vs_cold_62821294_x": 127.79,
+    "speedup_8gpu_vs_active_62821294_x": 31.51,
+    "speedup_4gpu_vs_active_62821294_x": 20.54
+  }
+}

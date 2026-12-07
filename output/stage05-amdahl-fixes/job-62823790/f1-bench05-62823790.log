@@ -1,0 +1,222 @@
+[2026-12-07T19:17:31Z] F1 Stage 0.5 Benchmark Job=62823790 Nodes=nid200364 nid200428 
+0: 
+0: =============
+0: == PyTorch ==
+0: =============
+0: 
+0: NVIDIA Release 25.10 (build 222058774)
+0: PyTorch Version 2.9.0a0+145a3a7
+0: Container image Copyright (c) 2025, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+0: Copyright (c) 2014-2024 Facebook Inc.
+0: Copyright (c) 2011-2014 Idiap Research Institute (Ronan Collobert)
+0: Copyright (c) 2012-2014 Deepmind Technologies    (Koray Kavukcuoglu)
+0: Copyright (c) 2011-2012 NEC Laboratories America (Koray Kavukcuoglu)
+0: Copyright (c) 2011-2013 NYU                      (Clement Farabet)
+0: Copyright (c) 2006-2010 NEC Laboratories America (Ronan Collobert, Leon Bottou, Iain Melvin, Jason Weston)
+0: Copyright (c) 2006      Idiap Research Institute (Samy Bengio)
+0: Copyright (c) 2001-2004 Idiap Research Institute (Ronan Collobert, Samy Bengio, Johnny Mariethoz)
+0: Copyright (c) 2015      Google Inc.
+0: Copyright (c) 2015      Yangqing Jia
+0: Copyright (c) 2013-2016 The Caffe contributors
+0: All rights reserved.
+0: 
+0: Various files include modifications (c) NVIDIA CORPORATION & AFFILIATES.  All rights reserved.
+0: 
+0: GOVERNING TERMS: The software and materials are governed by the NVIDIA Software License Agreement
+0: (found at https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-software-license-agreement/)
+0: and the Product-Specific Terms for NVIDIA AI Products
+0: (found at https://www.nvidia.com/en-us/agreements/enterprise-software/product-specific-terms-for-ai-products/).
+1: 
+1: =============
+1: == PyTorch ==
+1: =============
+1: 
+1: NVIDIA Release 25.10 (build 222058774)
+1: PyTorch Version 2.9.0a0+145a3a7
+1: Container image Copyright (c) 2025, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+1: Copyright (c) 2014-2024 Facebook Inc.
+1: Copyright (c) 2011-2014 Idiap Research Institute (Ronan Collobert)
+1: Copyright (c) 2012-2014 Deepmind Technologies    (Koray Kavukcuoglu)
+1: Copyright (c) 2011-2012 NEC Laboratories America (Koray Kavukcuoglu)
+1: Copyright (c) 2011-2013 NYU                      (Clement Farabet)
+1: Copyright (c) 2006-2010 NEC Laboratories America (Ronan Collobert, Leon Bottou, Iain Melvin, Jason Weston)
+1: Copyright (c) 2006      Idiap Research Institute (Samy Bengio)
+1: Copyright (c) 2001-2004 Idiap Research Institute (Ronan Collobert, Samy Bengio, Johnny Mariethoz)
+1: Copyright (c) 2015      Google Inc.
+1: Copyright (c) 2015      Yangqing Jia
+1: Copyright (c) 2013-2016 The Caffe contributors
+1: All rights reserved.
+1: 
+1: Various files include modifications (c) NVIDIA CORPORATION & AFFILIATES.  All rights reserved.
+1: 
+1: GOVERNING TERMS: The software and materials are governed by the NVIDIA Software License Agreement
+1: (found at https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-software-license-agreement/)
+1: and the Product-Specific Terms for NVIDIA AI Products
+1: (found at https://www.nvidia.com/en-us/agreements/enterprise-software/product-specific-terms-for-ai-products/).
+0: 
+0: /etc/bash.bashrc: line 9: PS1: unbound variable
+1: 
+1: /etc/bash.bashrc: line 9: PS1: unbound variable
+0: W1207 19:17:42.765000 1 torch/distributed/run.py:803] 
+0: W1207 19:17:42.765000 1 torch/distributed/run.py:803] *****************************************
+0: W1207 19:17:42.765000 1 torch/distributed/run.py:803] Setting OMP_NUM_THREADS environment variable for each process to be 1 in default, to avoid your system being overloaded, please further tune the variable for optimal performance in your application as needed. 
+0: W1207 19:17:42.765000 1 torch/distributed/run.py:803] *****************************************
+1: W1207 19:17:43.153000 1 torch/distributed/run.py:803] 
+1: W1207 19:17:43.153000 1 torch/distributed/run.py:803] *****************************************
+1: W1207 19:17:43.153000 1 torch/distributed/run.py:803] Setting OMP_NUM_THREADS environment variable for each process to be 1 in default, to avoid your system being overloaded, please further tune the variable for optimal performance in your application as needed. 
+1: W1207 19:17:43.153000 1 torch/distributed/run.py:803] *****************************************
+0: [bench05] Started on world_size=8 (gpu=NVIDIA A100-SXM4-80GB)
+0: [f1-patch] Stage 1/4 fast patches active: {'fla': {'fla_available': True, 'bound': True, 'error': None, 'fla_version': '0.6.1'}, 'cache_null_emb': True, 'turbo_vae_eager': True, 'turbo_vae_parallel': True, 'cache_dir': '$PSCRATCH/f1/cache'}
+0: /usr/local/lib/python3.12/dist-packages/torch/distributed/distributed_c10d.py:4870: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+0:   warnings.warn(  # warn only once
+0: [rank0]:[W1207 19:18:03.590498431 ProcessGroupNCCL.cpp:5087] Guessing device ID based on global rank. This can cause a hang if rank to GPU mapping is heterogeneous. You can specify device_id in init_process_group()
+0: NCCL version 2.27.7+cuda13.0
+1: [rank4]:[W1207 19:18:03.118131823 ProcessGroupNCCL.cpp:5087] Guessing device ID based on global rank. This can cause a hang if rank to GPU mapping is heterogeneous. You can specify device_id in init_process_group()
+0: [bench05][Stage 1] Loading Qwen3.5-27B (bf16) onto GPU 0... (qm.chunk_gated_delta_rule=<function chunk_gated_delta_rule at 0x7fbc841a1da0>, FusedRMSNormGated=<class 'fla.modules.norm.fused_norm_gate.FusedRMSNormGated'>)
+0: The fast path is not available because one of the required library is not installed. Falling back to torch implementation. To install follow https://github.com/fla-org/flash-linear-attention#installation and https://github.com/Dao-AILab/causal-conv1d
+0: Loading weights:   0%|          | 0/850 [00:00<?, ?it/s]Loading weights:  24%|██▎       | 200/850 [00:00<00:00, 1873.20it/s]Loading weights:  58%|█████▊    | 494/850 [00:00<00:00, 2446.43it/s]Loading weights: 100%|██████████| 850/850 [00:00<00:00, 2837.64it/s]
+0: [1mQwen3_5TextModel LOAD REPORT[0m from: $PSCRATCH/f1/ckpt/text_encoder
+0: Key                                                | Status     |  | 
+0: ---------------------------------------------------+------------+--+-
+0: model.visual.blocks.{0...26}.norm2.weight          | UNEXPECTED |  | 
+0: model.visual.blocks.{0...26}.attn.proj.weight      | UNEXPECTED |  | 
+0: model.visual.blocks.{0...26}.attn.qkv.weight       | UNEXPECTED |  | 
+0: model.visual.blocks.{0...26}.mlp.linear_fc2.bias   | UNEXPECTED |  | 
+0: model.visual.blocks.{0...26}.attn.proj.bias        | UNEXPECTED |  | 
+0: model.visual.blocks.{0...26}.mlp.linear_fc1.weight | UNEXPECTED |  | 
+0: model.visual.blocks.{0...26}.norm1.bias            | UNEXPECTED |  | 
+0: model.visual.blocks.{0...26}.mlp.linear_fc2.weight | UNEXPECTED |  | 
+0: model.visual.blocks.{0...26}.attn.qkv.bias         | UNEXPECTED |  | 
+0: model.visual.blocks.{0...26}.mlp.linear_fc1.bias   | UNEXPECTED |  | 
+0: model.visual.blocks.{0...26}.norm1.weight          | UNEXPECTED |  | 
+0: model.visual.blocks.{0...26}.norm2.bias            | UNEXPECTED |  | 
+0: model.visual.patch_embed.proj.bias                 | UNEXPECTED |  | 
+0: model.visual.merger.norm.weight                    | UNEXPECTED |  | 
+0: model.visual.merger.linear_fc2.weight              | UNEXPECTED |  | 
+0: model.visual.merger.linear_fc2.bias                | UNEXPECTED |  | 
+0: model.visual.pos_embed.weight                      | UNEXPECTED |  | 
+0: model.visual.merger.norm.bias                      | UNEXPECTED |  | 
+0: model.visual.merger.linear_fc1.bias                | UNEXPECTED |  | 
+0: lm_head.weight                                     | UNEXPECTED |  | 
+0: model.visual.patch_embed.proj.weight               | UNEXPECTED |  | 
+0: model.visual.merger.linear_fc1.weight              | UNEXPECTED |  | 
+0: 
+0: Notes:
+0: - UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+0: [bench05][Stage 1] Loaded in 97.32s | active chunk_gated_delta_rule=fla.ops.gated_delta_rule.chunk.chunk_gated_delta_rule
+0: [bench05][Stage 1] DONE: prompt_cold=53.86s, prompt_warm=0.38s (baseline=102.15s), null_cache_load=0.0056s (baseline=96.55s) | parity cos_mean=0.999252 cos_min=0.836809 max_abs=4.00000 | Stage 1 speedup=512.12x
+0: /usr/local/lib/python3.12/dist-packages/torch/distributed/distributed_c10d.py:4870: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+0:   warnings.warn(  # warn only once
+0: The config attributes {'aligned_feature_projection_mode': 'conv-2layer', 'aligned_feature_projection_dim': [[512, 1024], [512, 1024]], 'aligned_blks_indices': [0, 1]} were passed to TurboVAED, but are not expected and will be ignored. Please verify your config.json configuration file.
+0: [Turbo VAE Decoder] init with first_chunk_size: 7, step_size: 7
+0: [Turbo VAE Decoder] init with first_chunk_size: 7, step_size: 7
+0: [Turbo VAE Decoder] init with first_chunk_size: 7, step_size: 7
+1: [Turbo VAE Decoder] init with first_chunk_size: 7, step_size: 7
+1: [Turbo VAE Decoder] init with first_chunk_size: 7, step_size: 7
+0: [Turbo VAE Decoder] init with first_chunk_size: 7, step_size: 7
+1: [Turbo VAE Decoder] init with first_chunk_size: 7, step_size: 7
+1: [Turbo VAE Decoder] init with first_chunk_size: 7, step_size: 7
+0: [bench05][Stage 4] TurboVAED loaded in 1.92s on all 8 GPUs | z=(1, 48, 63, 68, 120)
+0: [bench05][Stage 4] 1-GPU Eager: cold=25.34s, warm=22.15s (baseline Job 62821294: 583.97s cold / ~144s active) | shape=(249, 1088, 1920, 3) | peak=40.55 GB
+0: [rank0]:[W1207 19:21:27.682474609 ProcessGroupNCCL.cpp:5087] Guessing device ID based on global rank. This can cause a hang if rank to GPU mapping is heterogeneous. You can specify device_id in init_process_group()
+0: [rank3]:[W1207 19:21:34.577271333 ProcessGroupNCCL.cpp:4010] Warning: An unbatched P2P op (send/recv) was called on this ProcessGroup with size 4.  In lazy initialization mode, this will result in a new 2-rank NCCL communicator to be created. (function operator())
+0: [rank1]:[W1207 19:21:34.577700816 ProcessGroupNCCL.cpp:4010] Warning: An unbatched P2P op (send/recv) was called on this ProcessGroup with size 4.  In lazy initialization mode, this will result in a new 2-rank NCCL communicator to be created. (function operator())
+0: [rank2]:[W1207 19:21:34.578629188 ProcessGroupNCCL.cpp:4010] Warning: An unbatched P2P op (send/recv) was called on this ProcessGroup with size 4.  In lazy initialization mode, this will result in a new 2-rank NCCL communicator to be created. (function operator())
+0: [rank0]:[W1207 19:21:34.655525438 ProcessGroupNCCL.cpp:4010] Warning: An unbatched P2P op (send/recv) was called on this ProcessGroup with size 4.  In lazy initialization mode, this will result in a new 2-rank NCCL communicator to be created. (function operator())
+0: [bench05][Stage 4] 4-GPU Single-Node Parallel: cold=7.47s, warm=7.01s | max_uint8_diff=0 | peak=40.70 GB
+1: [rank6]:[W1207 19:21:51.541587754 ProcessGroupNCCL.cpp:4010] Warning: An unbatched P2P op (send/recv) was called on this ProcessGroup with size 8.  In lazy initialization mode, this will result in a new 2-rank NCCL communicator to be created. (function operator())
+1: [rank5]:[W1207 19:21:51.541607743 ProcessGroupNCCL.cpp:4010] Warning: An unbatched P2P op (send/recv) was called on this ProcessGroup with size 8.  In lazy initialization mode, this will result in a new 2-rank NCCL communicator to be created. (function operator())
+1: [rank7]:[W1207 19:21:51.541612072 ProcessGroupNCCL.cpp:4010] Warning: An unbatched P2P op (send/recv) was called on this ProcessGroup with size 8.  In lazy initialization mode, this will result in a new 2-rank NCCL communicator to be created. (function operator())
+1: [rank4]:[W1207 19:21:51.551103859 ProcessGroupNCCL.cpp:4010] Warning: An unbatched P2P op (send/recv) was called on this ProcessGroup with size 8.  In lazy initialization mode, this will result in a new 2-rank NCCL communicator to be created. (function operator())
+0: [bench05][Stage 4] 8-GPU 2-Node Parallel: cold=5.58s, warm=4.57s | max_uint8_diff=0 | peak=37.46 GB
+0: 
+0: [bench05] ALL CHECKS PASSED! Saved results to $PSCRATCH/f1/outputs/stage05_amdahl_bench_62823790/bench_stage05_results.json
+0: {
+0:   "meta": {
+0:     "slurm_job_id": "62823790",
+0:     "world_size": 8,
+0:     "gpu_name": "NVIDIA A100-SXM4-80GB",
+0:     "torch": "2.9.0a0+145a3a7bda.nv25.10",
+0:     "cuda": "13.0",
+0:     "patch_info": {
+0:       "fla": {
+0:         "fla_available": true,
+0:         "bound": true,
+0:         "error": null,
+0:         "fla_version": "0.6.1"
+0:       },
+0:       "cache_null_emb": true,
+0:       "turbo_vae_eager": true,
+0:       "turbo_vae_parallel": true,
+0:       "cache_dir": "$PSCRATCH/f1/cache"
+0:     }
+0:   },
+0:   "stage1_text_encoder": {
+0:     "active_kernel": "fla.ops.gated_delta_rule.chunk.chunk_gated_delta_rule",
+0:     "model_load_s": 97.318,
+0:     "prompt_tokens": 1349,
+0:     "prompt_shape": [
+0:       1,
+0:       1349,
+0:       5120
+0:     ],
+0:     "null_shape": [
+0:       1,
+0:       429,
+0:       5120
+0:     ],
+0:     "baseline_job62821294_prompt_s": 102.149,
+0:     "baseline_job62821294_null_s": 96.547,
+0:     "baseline_job62821294_total_s": 198.696,
+0:     "fla_prompt_cold_s": 53.863,
+0:     "fla_prompt_warm_s": 0.382,
+0:     "fla_null_compute_s": 0.154,
+0:     "null_disk_cache_load_s": 0.0056,
+0:     "null_cache_file": "$PSCRATCH/f1/cache/null_text_emb_40e17610109da55e.pt",
+0:     "short_prompt_tokens": 285,
+0:     "short_torch_s": 0.477,
+0:     "short_fla_s": 0.118,
+0:     "short_speedup_x": 4.05,
+0:     "parity_cos_mean": 0.999252,
+0:     "parity_cos_min": 0.836809,
+0:     "parity_max_abs_diff": 4.0,
+0:     "parity_mean_abs_diff": 0.023312,
+0:     "stage1_warm_total_est_s": 0.388,
+0:     "stage1_speedup_vs_62821294_x": 512.12
+0:   },
+0:   "stage4_turbo_vae": {
+0:     "vae_load_s": 1.917,
+0:     "latent_shape": [
+0:       1,
+0:       48,
+0:       63,
+0:       68,
+0:       120
+0:     ],
+0:     "output_shape": [
+0:       249,
+0:       1088,
+0:       1920,
+0:       3
+0:     ],
+0:     "baseline_job62821294_cold_s": 583.971,
+0:     "baseline_job62821294_active_s": 144.0,
+0:     "eager_1gpu_cold_s": 25.342,
+0:     "eager_1gpu_warm_s": 22.147,
+0:     "eager_1gpu_peak_gb": 40.554,
+0:     "parallel_4gpu_cold_s": 7.475,
+0:     "parallel_4gpu_warm_s": 7.011,
+0:     "parallel_4gpu_peak_gb": 40.7,
+0:     "parallel_4gpu_max_uint8_diff": 0,
+0:     "parallel_8gpu_cold_s": 5.581,
+0:     "parallel_8gpu_warm_s": 4.57,
+0:     "parallel_8gpu_peak_gb": 37.463,
+0:     "parallel_8gpu_max_uint8_diff": 0,
+0:     "speedup_8gpu_vs_cold_62821294_x": 127.79,
+0:     "speedup_8gpu_vs_active_62821294_x": 31.51,
+0:     "speedup_4gpu_vs_active_62821294_x": 20.54
+0:   }
+0: }
+[2026-12-07T19:22:06Z] F1 Stage 0.5 Benchmark complete. Outputs: $PSCRATCH/f1/outputs/stage05_amdahl_bench_62823790
+total 512
+-rw-r--r-- 1 <user> <user> 2.3K Dec  7 11:22 bench_stage05_results.json

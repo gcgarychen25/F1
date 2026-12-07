@@ -1,0 +1,1131 @@
+{
+  "meta": {
+    "slurm_job_id": "62821294",
+    "hostname": "nid008245",
+    "rank": 0,
+    "local_rank": 0,
+    "world_size": 8,
+    "local_world_size": 4,
+    "gpu_name": "NVIDIA A100-SXM4-80GB",
+    "python": "3.12.3",
+    "torch": "2.9.0a0+145a3a7bda.nv25.10",
+    "cuda": "13.0",
+    "nccl": [
+      2,
+      27,
+      7
+    ],
+    "resolution": "1080p",
+    "seconds": 10.0,
+    "seed": 42,
+    "output_width": 1920,
+    "output_height": 1080,
+    "cp_size": 8,
+    "ep_size": 8,
+    "offload_modes": {
+      "text_enc": "roundtrip",
+      "preview": "roundtrip",
+      "refiner": "roundtrip",
+      "vae": "gpu"
+    },
+    "low_host_ram_guard": true,
+    "sm80_patch": {
+      "loaded": true,
+      "path": "$PSCRATCH/f1/scripts/sm80_patch.py",
+      "hook": "apply_sm80_patches"
+    },
+    "nsys_capture": {
+      "enabled": false,
+      "stage": "base_dit",
+      "base_window": [
+        3,
+        4
+      ],
+      "refiner_window": [
+        2,
+        3
+      ],
+      "ranks": [
+        0
+      ]
+    }
+  },
+  "startup": {
+    "preview_load_s": 94.518,
+    "after_preview_load_host_mem": {
+      "proc_hwm_gb": 88.013,
+      "proc_rss_gb": 1.374,
+      "node_total_gb": 251.207,
+      "node_avail_gb": 203.678
+    },
+    "after_preview_load_gpu_mem": {
+      "alloc_gb": 43.604,
+      "reserved_gb": 43.623,
+      "peak_alloc_gb": 43.604,
+      "peak_reserved_gb": 43.623
+    },
+    "refiner_deferred": true,
+    "evaluator_init_s": 18.576,
+    "after_init_host_mem": {
+      "proc_hwm_gb": 88.013,
+      "proc_rss_gb": 2.532,
+      "node_total_gb": 251.207,
+      "node_avail_gb": 201.482
+    },
+    "after_init_gpu_mem": {
+      "alloc_gb": 47.01,
+      "reserved_gb": 51.541,
+      "peak_alloc_gb": 51.53,
+      "peak_reserved_gb": 51.541
+    },
+    "T_model_load_s": 132.213,
+    "refiner_load_s": 19.112
+  },
+  "samples": [
+    {
+      "sample_index": 0,
+      "save_path_prefix": "$PSCRATCH/f1/outputs/baseline_interactive_62821294/sample_000",
+      "prompt_chars": 19266,
+      "mode": "t2v",
+      "T_text_enc_s": 198.696,
+      "text_enc_breakdown_s": {
+        "prompt_encode_s": 102.149,
+        "null_encode_s": 96.547
+      },
+      "T_base_dit_s": 742.666,
+      "base_dit": {
+        "steps": [
+          {
+            "step": 1,
+            "t": 999.0,
+            "forward_s": 165.4369,
+            "sched_s": 0.002,
+            "total_s": 165.4389,
+            "mem_alloc_gb": 47.871,
+            "mem_peak_gb": 51.827
+          },
+          {
+            "step": 2,
+            "t": 998.0,
+            "forward_s": 5.8398,
+            "sched_s": 0.0017,
+            "total_s": 5.8415,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.514
+          },
+          {
+            "step": 3,
+            "t": 996.0,
+            "forward_s": 5.8381,
+            "sched_s": 0.164,
+            "total_s": 6.0021,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 4,
+            "t": 995.0,
+            "forward_s": 6.0462,
+            "sched_s": 0.0026,
+            "total_s": 6.0488,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 5,
+            "t": 993.0,
+            "forward_s": 5.8471,
+            "sched_s": 0.0033,
+            "total_s": 5.8506,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 6,
+            "t": 992.0,
+            "forward_s": 5.82,
+            "sched_s": 0.0026,
+            "total_s": 5.8226,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 7,
+            "t": 990.0,
+            "forward_s": 5.8324,
+            "sched_s": 0.003,
+            "total_s": 5.8355,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 8,
+            "t": 989.0,
+            "forward_s": 5.8433,
+            "sched_s": 0.0023,
+            "total_s": 5.8456,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 9,
+            "t": 987.0,
+            "forward_s": 5.805,
+            "sched_s": 0.0026,
+            "total_s": 5.8077,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 10,
+            "t": 985.0,
+            "forward_s": 5.8236,
+            "sched_s": 0.0023,
+            "total_s": 5.8259,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 11,
+            "t": 984.0,
+            "forward_s": 5.7948,
+            "sched_s": 0.0023,
+            "total_s": 5.7971,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 12,
+            "t": 982.0,
+            "forward_s": 5.8453,
+            "sched_s": 0.0023,
+            "total_s": 5.8476,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 13,
+            "t": 980.0,
+            "forward_s": 5.8151,
+            "sched_s": 0.0023,
+            "total_s": 5.8174,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 14,
+            "t": 978.0,
+            "forward_s": 5.8158,
+            "sched_s": 0.0023,
+            "total_s": 5.8181,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 15,
+            "t": 977.0,
+            "forward_s": 5.7873,
+            "sched_s": 0.0025,
+            "total_s": 5.7898,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 16,
+            "t": 975.0,
+            "forward_s": 5.8251,
+            "sched_s": 0.0024,
+            "total_s": 5.8275,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 17,
+            "t": 973.0,
+            "forward_s": 5.8409,
+            "sched_s": 0.0025,
+            "total_s": 5.8434,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 18,
+            "t": 971.0,
+            "forward_s": 5.8225,
+            "sched_s": 0.0023,
+            "total_s": 5.8248,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 19,
+            "t": 969.0,
+            "forward_s": 5.8237,
+            "sched_s": 0.0025,
+            "total_s": 5.8262,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 20,
+            "t": 967.0,
+            "forward_s": 5.8359,
+            "sched_s": 0.0023,
+            "total_s": 5.8383,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 21,
+            "t": 965.0,
+            "forward_s": 5.8226,
+            "sched_s": 0.0023,
+            "total_s": 5.8248,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 22,
+            "t": 963.0,
+            "forward_s": 5.7967,
+            "sched_s": 0.0023,
+            "total_s": 5.7991,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 23,
+            "t": 961.0,
+            "forward_s": 5.8119,
+            "sched_s": 0.0024,
+            "total_s": 5.8144,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 24,
+            "t": 958.0,
+            "forward_s": 5.8117,
+            "sched_s": 0.0023,
+            "total_s": 5.814,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 25,
+            "t": 956.0,
+            "forward_s": 5.8045,
+            "sched_s": 0.0022,
+            "total_s": 5.8068,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 26,
+            "t": 954.0,
+            "forward_s": 5.8248,
+            "sched_s": 0.0022,
+            "total_s": 5.827,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 27,
+            "t": 952.0,
+            "forward_s": 5.866,
+            "sched_s": 0.0023,
+            "total_s": 5.8683,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 28,
+            "t": 949.0,
+            "forward_s": 5.8154,
+            "sched_s": 0.0022,
+            "total_s": 5.8177,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 29,
+            "t": 947.0,
+            "forward_s": 5.8241,
+            "sched_s": 0.0022,
+            "total_s": 5.8264,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 30,
+            "t": 944.0,
+            "forward_s": 5.8218,
+            "sched_s": 0.0024,
+            "total_s": 5.8243,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 31,
+            "t": 942.0,
+            "forward_s": 5.8231,
+            "sched_s": 0.0022,
+            "total_s": 5.8254,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 32,
+            "t": 939.0,
+            "forward_s": 5.826,
+            "sched_s": 0.0023,
+            "total_s": 5.8283,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 33,
+            "t": 936.0,
+            "forward_s": 5.8428,
+            "sched_s": 0.0022,
+            "total_s": 5.845,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 34,
+            "t": 934.0,
+            "forward_s": 5.8176,
+            "sched_s": 0.0022,
+            "total_s": 5.8199,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 35,
+            "t": 931.0,
+            "forward_s": 5.8177,
+            "sched_s": 0.0023,
+            "total_s": 5.82,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 36,
+            "t": 928.0,
+            "forward_s": 5.8021,
+            "sched_s": 0.0022,
+            "total_s": 5.8043,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 37,
+            "t": 925.0,
+            "forward_s": 5.8557,
+            "sched_s": 0.0024,
+            "total_s": 5.8581,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 38,
+            "t": 922.0,
+            "forward_s": 5.8302,
+            "sched_s": 0.0023,
+            "total_s": 5.8326,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 39,
+            "t": 919.0,
+            "forward_s": 5.8204,
+            "sched_s": 0.0022,
+            "total_s": 5.8227,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 40,
+            "t": 916.0,
+            "forward_s": 5.8474,
+            "sched_s": 0.0023,
+            "total_s": 5.8497,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 41,
+            "t": 912.0,
+            "forward_s": 5.8215,
+            "sched_s": 0.0022,
+            "total_s": 5.8237,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 42,
+            "t": 909.0,
+            "forward_s": 5.8058,
+            "sched_s": 0.0022,
+            "total_s": 5.8081,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 43,
+            "t": 906.0,
+            "forward_s": 5.7969,
+            "sched_s": 0.0023,
+            "total_s": 5.7993,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 44,
+            "t": 902.0,
+            "forward_s": 5.8148,
+            "sched_s": 0.0022,
+            "total_s": 5.8171,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 45,
+            "t": 898.0,
+            "forward_s": 5.8239,
+            "sched_s": 0.0022,
+            "total_s": 5.8261,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 46,
+            "t": 895.0,
+            "forward_s": 5.8193,
+            "sched_s": 0.0022,
+            "total_s": 5.8215,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 47,
+            "t": 891.0,
+            "forward_s": 5.8038,
+            "sched_s": 0.0022,
+            "total_s": 5.8061,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 48,
+            "t": 887.0,
+            "forward_s": 5.8204,
+            "sched_s": 0.0022,
+            "total_s": 5.8226,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 49,
+            "t": 883.0,
+            "forward_s": 5.8106,
+            "sched_s": 0.0022,
+            "total_s": 5.8128,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 50,
+            "t": 879.0,
+            "forward_s": 5.82,
+            "sched_s": 0.0022,
+            "total_s": 5.8222,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 51,
+            "t": 874.0,
+            "forward_s": 5.8335,
+            "sched_s": 0.0022,
+            "total_s": 5.8358,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 52,
+            "t": 870.0,
+            "forward_s": 5.8477,
+            "sched_s": 0.0022,
+            "total_s": 5.85,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 53,
+            "t": 865.0,
+            "forward_s": 5.8227,
+            "sched_s": 0.0022,
+            "total_s": 5.8249,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 54,
+            "t": 861.0,
+            "forward_s": 5.8262,
+            "sched_s": 0.0022,
+            "total_s": 5.8284,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 55,
+            "t": 856.0,
+            "forward_s": 5.8491,
+            "sched_s": 0.0022,
+            "total_s": 5.8514,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 56,
+            "t": 851.0,
+            "forward_s": 5.8071,
+            "sched_s": 0.0022,
+            "total_s": 5.8093,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 57,
+            "t": 845.0,
+            "forward_s": 5.8431,
+            "sched_s": 0.0024,
+            "total_s": 5.8456,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 58,
+            "t": 840.0,
+            "forward_s": 5.8353,
+            "sched_s": 0.0022,
+            "total_s": 5.8376,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 59,
+            "t": 834.0,
+            "forward_s": 5.8103,
+            "sched_s": 0.0022,
+            "total_s": 5.8125,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 60,
+            "t": 829.0,
+            "forward_s": 5.8059,
+            "sched_s": 0.0022,
+            "total_s": 5.8081,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 61,
+            "t": 823.0,
+            "forward_s": 5.8268,
+            "sched_s": 0.0023,
+            "total_s": 5.8291,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 62,
+            "t": 817.0,
+            "forward_s": 5.8206,
+            "sched_s": 0.0023,
+            "total_s": 5.8229,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 63,
+            "t": 810.0,
+            "forward_s": 5.8275,
+            "sched_s": 0.0022,
+            "total_s": 5.8297,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 64,
+            "t": 804.0,
+            "forward_s": 5.8475,
+            "sched_s": 0.0022,
+            "total_s": 5.8498,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 65,
+            "t": 797.0,
+            "forward_s": 5.8139,
+            "sched_s": 0.0022,
+            "total_s": 5.8161,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 66,
+            "t": 790.0,
+            "forward_s": 5.821,
+            "sched_s": 0.0022,
+            "total_s": 5.8232,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 67,
+            "t": 782.0,
+            "forward_s": 5.835,
+            "sched_s": 0.0022,
+            "total_s": 5.8372,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 68,
+            "t": 774.0,
+            "forward_s": 5.7895,
+            "sched_s": 0.0022,
+            "total_s": 5.7918,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 69,
+            "t": 766.0,
+            "forward_s": 5.8366,
+            "sched_s": 0.0024,
+            "total_s": 5.8391,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 70,
+            "t": 758.0,
+            "forward_s": 5.7887,
+            "sched_s": 0.0022,
+            "total_s": 5.791,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 71,
+            "t": 749.0,
+            "forward_s": 5.8462,
+            "sched_s": 0.0022,
+            "total_s": 5.8485,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 72,
+            "t": 740.0,
+            "forward_s": 5.8063,
+            "sched_s": 0.0022,
+            "total_s": 5.8085,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 73,
+            "t": 731.0,
+            "forward_s": 5.8135,
+            "sched_s": 0.0022,
+            "total_s": 5.8157,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 74,
+            "t": 721.0,
+            "forward_s": 5.8195,
+            "sched_s": 0.0023,
+            "total_s": 5.8218,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 75,
+            "t": 710.0,
+            "forward_s": 5.8079,
+            "sched_s": 0.0022,
+            "total_s": 5.8101,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 76,
+            "t": 699.0,
+            "forward_s": 5.8342,
+            "sched_s": 0.0022,
+            "total_s": 5.8364,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 77,
+            "t": 688.0,
+            "forward_s": 5.8162,
+            "sched_s": 0.0022,
+            "total_s": 5.8185,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 78,
+            "t": 676.0,
+            "forward_s": 5.8353,
+            "sched_s": 0.0022,
+            "total_s": 5.8376,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 79,
+            "t": 663.0,
+            "forward_s": 5.8178,
+            "sched_s": 0.0022,
+            "total_s": 5.8201,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 80,
+            "t": 650.0,
+            "forward_s": 5.8099,
+            "sched_s": 0.0022,
+            "total_s": 5.8121,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 81,
+            "t": 636.0,
+            "forward_s": 5.8304,
+            "sched_s": 0.0022,
+            "total_s": 5.8326,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 82,
+            "t": 621.0,
+            "forward_s": 5.8042,
+            "sched_s": 0.0022,
+            "total_s": 5.8064,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 83,
+            "t": 605.0,
+            "forward_s": 5.8319,
+            "sched_s": 0.0022,
+            "total_s": 5.8341,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 84,
+            "t": 588.0,
+            "forward_s": 5.8265,
+            "sched_s": 0.0022,
+            "total_s": 5.8288,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 85,
+            "t": 571.0,
+            "forward_s": 5.8133,
+            "sched_s": 0.0024,
+            "total_s": 5.8158,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 86,
+            "t": 552.0,
+            "forward_s": 5.8129,
+            "sched_s": 0.0023,
+            "total_s": 5.8152,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 87,
+            "t": 532.0,
+            "forward_s": 5.808,
+            "sched_s": 0.0022,
+            "total_s": 5.8102,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 88,
+            "t": 510.0,
+            "forward_s": 5.8171,
+            "sched_s": 0.0022,
+            "total_s": 5.8193,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 89,
+            "t": 488.0,
+            "forward_s": 5.8261,
+            "sched_s": 0.0022,
+            "total_s": 5.8283,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 90,
+            "t": 463.0,
+            "forward_s": 5.8102,
+            "sched_s": 0.0023,
+            "total_s": 5.8125,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 91,
+            "t": 437.0,
+            "forward_s": 5.8327,
+            "sched_s": 0.0022,
+            "total_s": 5.835,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 92,
+            "t": 408.0,
+            "forward_s": 5.8195,
+            "sched_s": 0.0022,
+            "total_s": 5.8217,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 93,
+            "t": 378.0,
+            "forward_s": 5.8633,
+            "sched_s": 0.0022,
+            "total_s": 5.8656,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 94,
+            "t": 344.0,
+            "forward_s": 5.8259,
+            "sched_s": 0.0022,
+            "total_s": 5.8281,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 95,
+            "t": 308.0,
+            "forward_s": 5.8146,
+            "sched_s": 0.0022,
+            "total_s": 5.8168,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 96,
+            "t": 269.0,
+            "forward_s": 5.828,
+            "sched_s": 0.0022,
+            "total_s": 5.8302,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 97,
+            "t": 225.0,
+            "forward_s": 5.8132,
+            "sched_s": 0.0024,
+            "total_s": 5.8156,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 98,
+            "t": 177.0,
+            "forward_s": 5.832,
+            "sched_s": 0.0023,
+            "total_s": 5.8343,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 99,
+            "t": 124.0,
+            "forward_s": 5.8112,
+            "sched_s": 0.0022,
+            "total_s": 5.8134,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          },
+          {
+            "step": 100,
+            "t": 65.0,
+            "forward_s": 5.8152,
+            "sched_s": 0.0019,
+            "total_s": 5.8171,
+            "mem_alloc_gb": 47.902,
+            "mem_peak_gb": 52.524
+          }
+        ],
+        "num_steps": 100,
+        "step1_s": 165.4389,
+        "mean_step_s": 7.4248,
+        "steady_mean_step_s": 5.8287,
+        "median_step_s": 5.824,
+        "min_step_s": 5.7898,
+        "max_step_s": 165.4389
+      },
+      "T_refiner_s": 223.421,
+      "refiner": {
+        "steps": [
+          {
+            "step": 1,
+            "cond_s": 126.0248,
+            "uncond_s": 10.3225,
+            "total_s": 136.3474,
+            "mem_alloc_gb": 17.578,
+            "mem_peak_gb": 45.414
+          },
+          {
+            "step": 2,
+            "cond_s": 10.8453,
+            "uncond_s": 10.332,
+            "total_s": 21.1778,
+            "mem_alloc_gb": 17.946,
+            "mem_peak_gb": 45.849
+          },
+          {
+            "step": 3,
+            "cond_s": 10.6646,
+            "uncond_s": 10.3205,
+            "total_s": 20.9858,
+            "mem_alloc_gb": 18.038,
+            "mem_peak_gb": 45.941
+          },
+          {
+            "step": 4,
+            "cond_s": 10.6863,
+            "uncond_s": 10.3205,
+            "total_s": 21.0076,
+            "mem_alloc_gb": 18.038,
+            "mem_peak_gb": 45.941
+          },
+          {
+            "step": 5,
+            "cond_s": 10.6999,
+            "uncond_s": 10.3377,
+            "total_s": 21.0384,
+            "mem_alloc_gb": 18.038,
+            "mem_peak_gb": 45.941
+          }
+        ],
+        "num_steps": 5,
+        "mean_step_s": 44.1114,
+        "min_step_s": 20.9858,
+        "max_step_s": 136.3474
+      },
+      "T_vae_mux_s": 591.955,
+      "vae_mux_breakdown_s": {
+        "vae_video_decode_s": 583.971,
+        "audio_decode_s": 0.114,
+        "post_process_s": 584.09,
+        "video_resize_s": 1.922,
+        "video_save_s": 5.063,
+        "audio_mux_s": 0.88
+      },
+      "T_e2e_sample_s": 1814.032,
+      "gpu_memory_peaks_gb": {
+        "text_enc": {
+          "alloc_gb": 3.431,
+          "reserved_gb": 3.527,
+          "peak_alloc_gb": 52.502,
+          "peak_reserved_gb": 52.584
+        },
+        "base_dit": {
+          "alloc_gb": 47.809,
+          "reserved_gb": 53.539,
+          "peak_alloc_gb": 52.524,
+          "peak_reserved_gb": 53.539
+        },
+        "refiner": {
+          "alloc_gb": 4.744,
+          "reserved_gb": 5.643,
+          "peak_alloc_gb": 45.941,
+          "peak_reserved_gb": 57.645
+        },
+        "vae_decode": {
+          "alloc_gb": 5.07,
+          "reserved_gb": 48.787,
+          "peak_alloc_gb": 35.103,
+          "peak_reserved_gb": 48.787
+        },
+        "global_max": {
+          "peak_alloc_gb": 52.524,
+          "peak_reserved_gb": 57.645
+        }
+      },
+      "host_memory_gb": {
+        "after_text_enc": {
+          "proc_hwm_gb": 88.013,
+          "proc_rss_gb": 72.851,
+          "node_total_gb": 251.207,
+          "node_avail_gb": 166.049
+        },
+        "after_base_dit": {
+          "proc_hwm_gb": 88.013,
+          "proc_rss_gb": 7.551,
+          "node_total_gb": 251.207,
+          "node_avail_gb": 191.475
+        },
+        "after_refiner": {
+          "proc_hwm_gb": 88.013,
+          "proc_rss_gb": 19.421,
+          "node_total_gb": 251.207,
+          "node_avail_gb": 137.939
+        },
+        "after_vae_decode": {
+          "proc_hwm_gb": 88.013,
+          "proc_rss_gb": 21.437,
+          "node_total_gb": 251.207,
+          "node_avail_gb": 133.909
+        },
+        "after_sample": {
+          "proc_hwm_gb": 88.013,
+          "proc_rss_gb": 19.982,
+          "node_total_gb": 251.207,
+          "node_avail_gb": 135.218
+        }
+      }
+    }
+  ],
+  "total_wall_s": 1942.126
+}

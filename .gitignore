@@ -1,0 +1,28 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+*.egg-info/
+build/
+dist/
+.DS_Store
+.env
+.env.*
+!.env.example
+.cache/
+.upstream/
+artifacts/
+# Keep curated profiling JSONs, CSVs, and Markdown receipts in version control;
+# exclude multi-hundred-GB weights, raw videos, and binary caches.
+checkpoints/
+ckpt/
+*.safetensors
+*.ckpt
+*.pt
+*.pth
+*.bin
+*.mp4
+*.wav
+*.nsys-rep
+*.sqlite
+*.tar.gz
