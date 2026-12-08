@@ -28,8 +28,16 @@ PROMPTS_JSON="${PROMPTS_JSON:?Must set PROMPTS_JSON}"
 OUTPUT_ROOT="${OUTPUT_ROOT:?Must set OUTPUT_ROOT}"
 ARMS_JSON="${ARMS_JSON:-}"
 EXTRA_ARGS="${EXTRA_ARGS:-}"
+SAVE_LATENTS="${SAVE_LATENTS:-0}"
+SKIP_REFINER="${SKIP_REFINER:-0}"
+if [[ "${SAVE_LATENTS}" == "1" && "${EXTRA_ARGS}" != *"--save-latents"* ]]; then
+    EXTRA_ARGS="${EXTRA_ARGS} --save-latents"
+fi
+if [[ "${SKIP_REFINER}" == "1" && "${EXTRA_ARGS}" != *"--skip-refiner"* ]]; then
+    EXTRA_ARGS="${EXTRA_ARGS} --skip-refiner"
+fi
 
-export BASE_DIR PROMPTS_JSON OUTPUT_ROOT ARMS_JSON EXTRA_ARGS
+export BASE_DIR PROMPTS_JSON OUTPUT_ROOT ARMS_JSON EXTRA_ARGS SAVE_LATENTS SKIP_REFINER
 export MASTER_ADDR="$(scontrol show hostnames "$SLURM_JOB_NODELIST" | head -n 1)"
 export MASTER_PORT="$((29500 + (SLURM_JOB_ID % 1000)))"
 

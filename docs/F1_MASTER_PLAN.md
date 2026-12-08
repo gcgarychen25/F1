@@ -79,58 +79,70 @@ Every 10-second `1080p @ 25fps` synchronized stereo video passes through 4 heter
 ```mermaid
 flowchart LR
     T0["Stage 0 (DONE)<br/>W1-T1: Bringup + Profile<br/>(~6 A100-hrs)"] --> T05["Stage 0.5 (DONE)<br/>Stage 1: 0.39s | Stage 4: 4.57s<br/>(~0.6 A100-hrs)"]
-    T05 --> T2["W1-T2: 100-Prompt Fair Ref<br/>(~170 A100-hrs)"]
-    T05 --> T3["W1-T3: TeaCache Baseline<br/>(~95 A100-hrs)"]
-    T05 --> T4a["W1-T4a: UniPC 50 vs 100 Probe<br/>(~8 A100-hrs)"]
-    T05 --> T5["W1-T5: 16-Prompt Sparse Sweep<br/>(~145 A100-hrs)"]
-    T4a --> T4["W1-T4: Self-Gen Teacher Traj<br/>(1.5K @ 50-step ~1,000 hrs)"]
-    T4 --> T6["W1-T6: Base ODE Warm-Start<br/>(~270 A100-hrs)"]
-    T4 --> T7["W1-T7: Refiner 1-2 Step (cp=8)<br/>(~200 A100-hrs)"]
-    T6 --> T8["W1-T8: Week-1 100-Prompt Gate<br/>(~20 A100-hrs)"]
+    T05 --> T4a["W1-T4a (DONE)<br/>UniPC 50 vs 100 Gate<br/>(~16 A100-hrs)"]
+    T05 --> T2["W1-T2 (DEV16 DONE)<br/>16-Prompt Fair Ref + Eval<br/>(+84 clips w/ grant)"]
+    T05 --> T3["W1-T3 (DEV16 DONE)<br/>TeaCache + cfg750 + rad111<br/>(324.9s = 2.12x Fair)"]
+    T05 --> T5["W1-T5 (DONE)<br/>AP79 vs Naive79 + rad111<br/>(284.9s = 2.41x Fair)"]
+    T05 --> T6s["W1-T6 Smoke (DONE)<br/>114B LoRA + DMD2 Verified<br/>(25.4s ODE / 70.1s DMD2)"]
+    T6s --> T5b["W1-T5b (NEXT — ~2 hrs)<br/>torch._grouped_mm MoE Bwd<br/>(2x faster train -> saves ~1,200 hrs)"]
+    T4a --> T4["W1-T4: Clean 50-Step Traces<br/>(800-1,000 traces ~500-620 hrs)"]
+    T5b --> T6["W1-T6: Base ODE Warm-Start<br/>(70% Dense -> 30% AP79 ~145 hrs)"]
+    T4 --> T6
+    T4 --> T7["W1-T7: Refiner 1-2 Step (cp=8)<br/>(Locked (1,1,1) ~150 hrs)"]
+    T6 --> T8["W1-T8: Week-1 Eval Gate<br/>(~15 A100-hrs)"]
     T7 --> T8
-    T5 --> W2T1["W2-T1: Sparse-Aware Phased-DMD2<br/>(4-run sweep ~1,250 A100-hrs)"]
+    T5 --> W2T1["W2-T1: Phased-DMD2 (2-Arm)<br/>(8-step Dense vs AP79 ~760 hrs)"]
     T8 --> W2T1
     T8 --> W2T2["W2-T2: Single-Node 4xA100 + Graph<br/>(~20 A100-hrs)"]
     T8 --> W2T3["W2-T3: Visual-MoE Quant Audit<br/>(~30 A100-hrs)"]
     W2T1 --> W2T4["W2-T4: Single-Node F1 Integration<br/>(~20 A100-hrs)"]
     W2T2 --> W2T4
     W2T3 --> W2T4
-    W2T4 --> W2T5["W2-T5: Final 6-Row 100-Prompt Eval<br/>(~90 A100-hrs)"]
+    W2T4 --> W2T5["W2-T5: Final 6-Row 100-Prompt Eval<br/>(+84 Fair Ref ~210 A100-hrs)"]
 ```
 
-### Recommended Calibrated Execution Table (Tier 2 — Zero-Compromise Smart Recipe)
+### Recommended Calibrated Execution Table (Post-Week-1 Empirical Recalibration — Fits `+600` Node-Hr Grant)
+
+> [!IMPORTANT]
+> **5 Plan Updates Locked from Overnight Empirical Data (`2026-12-08`):**
+> 1. **Insert `W1-T5b` (`torch._grouped_mm` MoE Backward) BEFORE `W1-T6 / W2-T1`:** Live `Job 62853449` measured `fwd = 3.34 s` vs `bwd = 21.81 s` (`25.43 s/step` ODE, `70.15 s/step` 1-rollout DMD2 → `~85–95 s/step` at 6–8 rollout steps) because `_DifferentiableMHMoEFwd.backward` loops over `512` local experts in Python. Replacing that loop with PyTorch 2.9 CUTLASS `torch._grouped_mm` (`<2` A100-hrs dev/verify) targets **`~11–12 s/step` ODE & `~45–50 s/step` DMD2**, saving **`~1,000–1,400` A100-hrs (`250–350` node-hrs)**!
+> 2. **Lock `W1-T4` to Clean `50`-Step `FlowUniPC` (`cfg_drop_t=350`, `teacache=0.0`, `--skip-refiner --save-latents`):** `W1-T4a` verified `50`-step parity (`0.62` A100-hrs/trace, `2×` cheaper than `100`-step), while `N=16` `W1-T3` showed `cfg_drop_t=750` + TeaCache raised VABench-8 DeSync (`0.562 s → 0.925 s`) on sound-effect prompts — never use TeaCache or `cfg_drop_t=750` on Teacher training targets.
+> 3. **Move `sparse_ap_79pct` Co-Training Curriculum into `W1-T6` & Drop `85%` Sparsity:** Zero-shot `f1_ap79` won on speed (`193.4 s` Base = `2.97×`), all-16 DeSync (`0.681 s`), SyncNet2 `LSE-D` (`6.542`), and CLIP-T2V (`0.2721`), but dropped `-0.048` DINO zero-shot (while `84.8%` hit an `-8.0`-frame lip-sync cliff). Lock `78.8%` (`rt=3, rh=1, rw=2, full_same_t_tile=True`) and run a **`70%` Dense → `30%` `sparse_ap_79pct`** curriculum inside cheap `W1-T6` ODE warm-start so DINO recovers before expensive `W2-T1` Phased-DMD2.
+> 4. **Lock Refiner `(1,1,1)` Window Directly into `W1-T7`:** `W1-T5` proved `(1,1,1)` is already near-lossless zero-shot (`33.98 dB` PSNR, `0.0268` LPIPS, `104.8 s → 80.3 s`). Locking `(1,1,1)` from step 0 cuts `W1-T7` training time by `1.30×` (`~25 s/step`) and projects **`~8.0 s`** 1-step Refiner inference (`~38 s` E2E on `8× A100`).
+> 5. **Focus `W2-T1` to 2 Decisive Arms First (`8`-Step Dense vs `8`-Step `sparse_ap_79pct`):** Gate `6`-step DMD2 only if `8`-step passes strict parity with spare budget, bringing total remaining cost to **`~1,700–2,100` A100-hrs (`425–525` GPU node-hrs)** — fitting comfortably inside the `+600` node-hr grant.
 
 | Stage / Task | Scope (Empirically Calibrated) | Parallelism | Target GPUs | Est. Wall | Calibrated `A100-hrs` | Status |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: |
 | **Stage 0 (`W1-T1`)** | Bringup, `sm_80` patch, NCCL fix, 4-stage baseline profile (`Job 62821294`) | Sequential | 8 (2n) | 0.5 hr | **`~6`** *(actual)* | **DONE** |
 | **Stage 0.5** | Stage 1 (`fla` + `null_emb` cache) + Stage 4 (eager + 4/8-GPU `turbo_vae`) (`Job 62823790`) | Sequential | 8 (2n) | 0.08 hr | **`~0.6`** *(actual)* | **DONE** |
 | **W1-T4a** | **GATE PASSED:** `FlowUniPC` **50-step vs 100-step** + Late-CFG parity probe (`f1_probe4`, 20 clips, `Jobs 62841648/62848011/62851075/62851598`) — locked `50`-step Teacher (`2×` cheaper `W1-T4`) & `cfg_drop_t=750` | Parallel w/ T2/T3/T5 | 8 (2n) | 2.0 hr | **`~16`** *(actual)* | **DONE** |
-| **W1-T2** | Locked **100-prompt** public suite (`25 VBench + 25 VBench-2.0 + 50 VABench`) pre-encoded (`Job 62841389`, `12.93 s`); **`f1_eval16` (16-prompt dev slice) COMPLETE & SCORED (`Jobs 62867984, 62875991`)**; remaining 84 prompts pending `+600` grant | Parallel shards | 8 (2n) | 2.4 hrs *(dev16)* | **`~20`** *(dev16 actual)* | **DEV16 DONE** |
+| **W1-T2** | Locked **100-prompt** public suite (`25 VBench + 25 VBench-2.0 + 50 VABench`) pre-encoded (`Job 62841389`, `12.93 s`); **`f1_eval16` (16-prompt dev slice) COMPLETE & SCORED (`Jobs 62867984, 62875991`)**; remaining 84 clips deferred to `W2-T5` once `+600` grant lands | Parallel shards | 8 (2n) | 2.4 hrs *(dev16)* | **`~20`** *(dev16 actual)* | **DEV16 DONE** |
 | **W1-T3** | Training-free baseline (`TeaCache` + calibrated `shift=7.0` `cfg_drop_t=750`): `probe4` (`62860834, 62867950`) + **full `f1_eval16` (`62874259, 62878883`, `324.9 s` E2E = `2.12×` vs Fair, beats Fair on DINO/T2V/SyncNet2!)** | Sequential | 8 (2n) | 1.5 hrs *(dev16)* | **`~15`** *(actual)* | **DEV16 DONE** |
 | **W1-T5** | Audio-Preserving vs Naive 3D Sparse Attention (`69%/79%/85%`) + Refiner `(1,1,1)` sweep: `probe4` (`62853812, 62861643`) + **full `f1_eval16` AP79 vs Naive79 (`62874259, 62878884, 62879376, 62882359`, `284.9 s` E2E = `2.41×` vs Fair, best DeSync `0.681 s`!)** | Sequential | 8 (2n) | 3.0 hrs | **`~24`** *(actual)* | **DONE** |
-| **W1-T6 Smoke** | **NEW GATE PASSED:** Live 8-GPU 114B Shared-Base Multi-LoRA (`r=128`, `376` modules, `4.13 GB` all 3 banks) ODE Warm-Start (`-76.0%` loss in 5 steps, `25.43 s/step`, `62.26 GB`) + full 3-model Phased-DMD2 (`70.15 s/step`, `70.68 GB`) (`Job 62853449`) | Sequential | 8 (2n) | 0.11 hr | **`~0.9`** *(actual)* | **DONE** |
-| **W1-T4** | Self-generate **`1,500` Teacher CFG-guided Base latent trajectories** (pre-encoded prompts in `0.4` hrs, skip Refiner & VAE!) | Parallel (25–30 shards) | 200–240 | 4.5–5.5 hrs *(50-step)* | **`~1,000–1,100`** *(50-step)* / *`~1,980` if 100-step* | Pending |
-| **W1-T6** | Base `ODE + CFG=1` High-Rank Phased LoRA Warm-Start (`1,500` steps, `DP=4 × cp=8`, `BS=8`, `~19 s/step`) | Seq (after T4) // T7 | 32 (8n) | 8.0 hrs | **`~255–290`** | Pending |
-| **W1-T7** | 1080p Refiner `1–2` step `CFG=1` LoRA Distillation (**`cp=8` required for `514K`-tok VRAM**, `DP=2..4`, `600–800` steps) | Parallel w/ T6 | 16–32 (4–8n) | 6–12 hrs | **`~170–230`** | Pending |
-| **W1-T8** | Week-1 `100`-prompt eval gate (Warm-Start Base `6–8×1` + Distilled Refiner `1–2×1`, `~55 s/clip`) | Sequential gate | 40 (10n) | 0.5 hr | **`~18–22`** | Pending |
-| **W2-T1** | Joint Sparse-Aware Phased-DMD2 + AV-Sync Sweep (`4` parallel runs: `6` vs `8` steps × `Dense` vs `75–80% Sparse`, `800–1,000` steps, `DP=4 × cp=8`) | Seq (after T5/T8) // T2/T3 | 128 (32n) | 9–12 hrs | **`~1,100–1,380`** | Pending |
-| **W2-T2** | 4-Stage async offload + fixed-shape CUDA Graphs on single-node `4× A100-80GB` | Parallel w/ T1/T3 | 4–8 (1–2n) | 2.5 hrs | **`~16–24`** | Pending |
-| **W2-T3** | Visual-MoE `W8A8 INT8` / `W4A16 Marlin` parity audit (`4` configs × `16`-prompt dev slice, `<0.3%` VBench gate) | Parallel w/ T1/T2 | 16 (4n) | 1.5–2 hrs | **`~24–36`** | Pending |
+| **W1-T6 Smoke** | **GATE PASSED:** Live 8-GPU 114B Shared-Base Multi-LoRA (`r=128`, `376` modules, `4.13 GB` all 3 banks) ODE Warm-Start (`-76.0%` loss in 5 steps, `25.43 s/step`, `62.26 GB`) + full 3-model Phased-DMD2 (`70.15 s/step`, `70.68 GB`) (`Job 62853449`) | Sequential | 8 (2n) | 0.11 hr | **`~0.9`** *(actual)* | **DONE** |
+| **W1-T5b** | **NEW HIGH-ROI OPT:** Replace 512-expert Python loop in `_DifferentiableMHMoEFwd.backward` with PyTorch 2.9 `torch._grouped_mm` CUTLASS kernel + verify exact grad parity & `~2×` faster step (`25.4 s → ~11–12 s` ODE) | Sequential *(runnable NOW!)* | 8 (2n) | 0.2 hr | **`~2`** | **NEXT** |
+| **W1-T4** | Self-generate **`800–1,000` clean `50`-step `FlowUniPC` (`cfg_drop_t=350`, `teacache=0.0`) Teacher Base latent trajectories** (`--skip-refiner --save-latents`, `0.62` A100-hrs/trace) | Parallel (16–20 shards) | 128–160 | 3.5–4.5 hrs | **`~500–620`** *(+`~300` if scaled to 1.5K)* | Pending (`+600` grant) |
+| **W1-T6** | Base `ODE + CFG=1` Phased LoRA Warm-Start (**`70%` Dense → `30%` `sparse_ap_79pct` curriculum**, `1,200` steps, `DP=4 × cp=8`, `BS=4`, `~12 s/step` post-`W1-T5b`) | Seq (after T4/T5b) // T7 | 32 (8n) | 4.5 hrs | **`~130–160`** | Pending |
+| **W1-T7** | 1080p Refiner `1–2` step `CFG=1` LoRA Distillation (**locked `(1,1,1)` window**, `cp=8`, `DP=2..4`, `600` steps @ `~25 s/step`) | Parallel w/ T6 | 16–32 (4–8n) | 4.5–9 hrs | **`~130–170`** | Pending |
+| **W1-T8** | Week-1 eval gate (`f1_eval16` + `100`-prompt checkpoint: Warm-Start Base `8×1` + Distilled Refiner `1–2×1`, `~40 s/clip`) | Sequential gate | 16–32 | 0.5 hr | **`~15`** | Pending |
+| **W2-T1** | Focused `2`-Arm Sparse-Aware Phased-DMD2 + AV-Sync (**`8`-step Dense vs `8`-step `sparse_ap_79pct`**, `800` steps, `DP=4 × cp=8`, `BS=4`, `~48 s/step` post-`W1-T5b`; optional `6`-step if budget remains) | Seq (after T8) // T2/T3 | 64 (16n) | 11–13 hrs | **`~680–850`** | Pending |
+| **W2-T2** | 4-Stage async offload + fixed-shape CUDA Graphs on single-node `4× A100-80GB` | Parallel w/ T1 | 4–8 (1–2n) | 2.5 hrs | **`~16–24`** | Pending |
+| **W2-T3** | Visual-MoE `W8A8 INT8` / `W4A16 Marlin` parity audit (`4` configs × `f1_eval16`, `<0.3%` VBench gate) | Parallel w/ T1/T2 | 16 (4n) | 1.5–2 hrs | **`~24–36`** | Pending |
 | **W2-T4** | Single-node `4× A100-80GB` F1 full-stack integration + throughput bench | Sequential merge | 4–16 | 2 hrs | **`~16–24`** | Pending |
-| **W2-T5** | Final 6-row `100`-prompt ablation (reusing `W1-T2`/`T3`; running `4` fast F1 rows + multi-seed + split-screen stereo demos) | Sequential final | 48 (12n) | 1.5–2 hrs | **`~75–100`** | Pending |
+| **W2-T5** | Final 6-row `100`-prompt ablation (complete remaining `84` `W1-T2` Fair Baseline clips `~130` hrs + `4` fast F1 rows + `W1-T3` + split-screen stereo demos) | Sequential final | 48 (12n) | 2.5–3 hrs | **`~190–220`** | Pending |
 
 ---
 
 ### Compute Budget Tiers & Compute Allocation & Budget Tiers
 
 > [!IMPORTANT]
-> **Shared NERSC Allocation Check (NERSC GPU allocation):** In `G1_MASTER_PLAN.md`, the tracked NERSC GPU allocation allocation had `~780` A100-hrs budgeted for gate-driven (`~395–463` projected across gate-driven Arc 1 + Arc 2, leaving `~315` A100-hrs inside that allocation). Even Tier 3 of F1 requires **`~1,860–2,400` A100-hrs** (`465–600` GPU node-hrs) because `MAGI-2-preview` is a **114B MoE running 100×2 steps** (`1.56` A100-hrs/clip). Confirm total remaining NERSC GPU allocation (or additional NERSC/external GPU allocation) before launching `W1-T4` or `W2-T1`!
+> **Compute Budget & Scale Readiness (`2026-12-08 11:39 EST`):** Current user usage is **`170.6 / 245.0` GPU node-hrs** (`74.4` node-hrs free before the requested **`+600` node-hr grant**). With `W1-T5b` (`torch._grouped_mm` MoE backward `2×` speedup) + `50`-step `W1-T4` + focused `2`-arm `W2-T1`, the **entire remaining F1 roadmap through final 100-prompt evaluation fits cleanly in `425–525` GPU node-hrs (`~1,700–2,100` A100-hrs)** — leaving **`~150–250` node-hrs** of headroom for `gate-driven` and extra sweeps once the `+600` grant lands!
 
-| Budget Tier | `W1-T4` Trace Plan | `W2-T1` DMD2 Sweep | Week 1 (`A100-hrs`) | Week 2 (`A100-hrs`) | **Grand Total (`A100-hrs`)** | **Perlmutter Node-Hrs (`÷4`)** |
-| :--- | :--- | :--- | :---: | :---: | :---: | :---: |
-| **Tier 1 — Maximum** | `3,500` traces @ strict `100` steps (`~4,600` hrs) | `4` runs × `1,000` steps (`~1,380` hrs) | `~5,450` | `~1,560` | **`~7,000`** | **`~1,750` node-hrs** |
-| **Tier 2 — Recommended Smart *(Table Above)*** | `1,500` traces @ verified `50`-step UniPC (`~1,050` hrs) | `4` runs × `800–1,000` steps (`~1,100–1,380` hrs) | `~1,850–2,000` | `~1,230–1,560` | **`~3,080–3,560`** *(+`~930` if 100-step needed)* | **`~770–890` node-hrs** |
-| **Tier 3 — Lean Budget** | `500` micro warm-start traces @ `50`-step (`~350` hrs) + `50`-prompt eval (`W1-T2/T3` halved) | `2` runs (`8`-step Dense vs Sparse, `800` steps = `~550` hrs) | `~1,000–1,150` | `~650–800` | **`~1,650–1,950`** | **`~415–490` node-hrs** |
+| Budget Tier | `W1-T4` Trace Plan | `W2-T1` DMD2 Sweep | Remaining `A100-hrs` | **Remaining Node-Hrs (`÷4`)** | Fits `+600` Grant? |
+| :--- | :--- | :--- | :---: | :---: | :---: |
+| **Tier 1 — Maximum** | `1,500` traces @ `50`-step (`~930` hrs) | `4` runs (`6` vs `8` × Dense/AP79, `~1,500` hrs) | `~3,000–3,300` | `~750–825` node-hrs | Needs `+800` |
+| **Tier 2 — Recommended *(Post-Week-1 Plan Above)*** | `800–1,000` traces @ `50`-step (`~500–620` hrs) | `2` runs (`8`-step Dense vs `sparse_ap_79pct`, `~680–850` hrs) | **`~1,700–2,100`** | **`~425–525` node-hrs** | **YES (+150–250 buf)** |
+| **Tier 3 — Ultra-Lean *(Before Grant / Backup)*** | `400` traces @ `50`-step (`~250` hrs) + `50`-prompt final | `2` runs × `500` steps (`~430` hrs) | **`~1,050–1,250`** | **`~265–315` node-hrs** | **YES (2× buf)** |
 
 ---
 
