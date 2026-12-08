@@ -174,6 +174,23 @@
   - Perlmutter clean (`0` running/pending `f1-*` jobs, `iris`: `172.7 / 245.0` GPU node-hrs).
 - **Receipt:** `output/w1-t6-smoke/smoke_train_report_gmm_62884888.json`.
 
+## 2026-12-08 — Disjoint T2AV Training Corpus Curated, `1,000` Prompts Pre-Encoded (`Job 62890283`), `B=2` vs `B=4` Benchmarked (`Job 62890621`), and First `16` Real `W1-T4` Traces Banked (`Job 62891475`)
+
+- **Literature-Grounded Disjoint Training Corpus (`scripts/build_train_prompts.py`, `prompts/train_corpus_manifest.json`):**
+  - Strictly disjoint from evaluation benchmarks (`0` prompts from `VBench`, `VBench-2.0`, `VABench`), drawn from `34,434` quality/motion-filtered candidates across `OpenVidHD`, `MiraData`, `VidProM`, `JavisBench`, and `TAVGBench`.
+  - Decontaminated against `f1_eval100.json` (`exact + 5-gram Jaccard < 0.25 + TF-IDF cosine < 0.50`; `max_eval100_cos_surviving = 0.3108`) + intra-pool SemDeDup (`cos < 0.72`) → **`10,000`-prompt online DMD2 pool (`f1_train10k.json`)** + source-balanced stratified spherical k-Means++ **`1,000`-prompt ODE coreset (`f1_train1000.json`)** across 4 T2AV strata (`300` Visual/Physics, `250` Lip-Synced Speech with MAGI-2 `dialogue_lines`, `250` Impulsive Foley/Event-Sync, `200` Music/Rhythm/Ambience), mixed `75%` Rich / `25%` Compact MAGI-2 Director-JSON.
+- **Pre-Encoding (`Job 62890283`, `1× A100-80GB`, `gpu_interactive`, exit `0`):**
+  - Encoded all **`1,000 / 1,000`** prompts in `f1_train1000.json` with `Qwen3.5-27B` (`fla 0.6.1`, `skip_layer=2`) into `$PSCRATCH/f1/cache/text_embs_train_skip2` in **`227.84 s`** (`~0.14–0.15 s/prompt` warm, `<0.03` GPU node-hrs).
+- **Trace Efficiency Optimization & `B=2` vs `B=4` Parity Bench (`Job 62890621`, `8× A100-80GB`, exit `0`, `output/w1-t4-pilot/b4_parity_report.json`):**
+  - Tested varlen 2-prompt packing (`B=4` = `2` prompts × `2` CFG) against `B=2` (`P=1`) on real curated traces (`train_00000`, `train_00001`):
+    - Warm speed: `B=2` = **`278.02 s/trace`** (`51.23 GB` VRAM) vs `B=4` = **`275.28 s/trace`** (`58.15 GB` VRAM) — only **`1.0%`** faster (`B=2` already saturates 99% of A100 compute!).
+    - Parity failure at `B=4`: `train_00000` video `cos = 0.587, max_abs = 33.47`; `train_00001` audio `cos = 0.233` → **rejected `B=4` and locked `prompt_batch_size=1` (`B=2`)**.
+  - Verified zero-overhead production upgrades in `scripts/nersc/run_f1_batch.py`: exact Teacher ODE midpoint snapshot (`mid_step_idx = 44, mid_t = 0.488`, `0.00 s` extra compute), async background Lustre writer (`0.02–0.04 s` flush), instant `<5 ms` latent health telemetry, `--skip-vae --refiner-every-n 5` Refiner-latents-only mode, and `--skip-refiner --save-latents` resume-skip fix.
+- **Real `16`-Trace `W1-T4` Pilot Complete (`Job 62891475`, `8× A100-80GB`, exit `0`, `output/w1-t4-pilot/batch_profile_62891475.json`):**
+  - Permanently banked **`16/16` curated reusable traces** (`train_00000..train_00015`: `4` per T2AV stratum) in `$PSCRATCH/f1/outputs/w1_t4_traces/clean50_cfg350/` (**`442 MB` total**: `16 MB` Base-only, `63 MB` Base+Refiner `(1,1,1)` → full `1,000`-trace dataset projects to only `~25.4 GB`!).
+  - Verified live resume-skip on seeded `train_00000` & `train_00001`, warm Base latency **`278.22 s/trace`** (`277.38–279.24 s`, `51.2 GB` VRAM, `0.618` A100-hrs/trace), warm Refiner `(1,1,1)` latent-only latency **`82.55 s`** (`80.42–84.16 s`, `vae=0.00 s, mux=0.00 s`), async flush **`0.02 s`**, and **100% latent health pass** (`video_temporal_std = 0.263–0.933`, all 4 Speech prompts `audio_rms = 1.20–1.28`).
+  - Upgraded `f1/training/train_base_distill.py` with exact piecewise `mid_t` Phased ODE supervision, `--sparse-curriculum-start 0.7` Dense→`AP79` switching, stochastic high+low DMD2 exit-step sampling, and `--prompts-json f1_train10k.json` online DMD2 support; queued 12-step live verification `f1-t6-real16` (`Job 62895288`, currently waiting on Perlmutter cluster-wide `hbm80g` node reboot/drain).
+
 
 
 
