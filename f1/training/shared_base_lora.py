@@ -222,6 +222,17 @@ class _DiffEPUndispatch(torch.autograd.Function):
         return ctx.dispatch_fn(grad_out.contiguous(), ep_group=ctx.ep_group), None, None, None
 
 
+class _DiffUlyssesUndispatch(torch.autograd.Function):
+    @staticmethod
+    def forward(ctx, x: torch.Tensor, sched: Any) -> torch.Tensor:
+        ctx.sched = sched
+        return sched.undispatch(x)
+
+    @staticmethod
+    def backward(ctx, grad_out: torch.Tensor):
+        return ctx.sched.dispatch(grad_out.contiguous()), None
+
+
 class _DiffBatchScatterHeadGatherSeqlen(torch.autograd.Function):
     @staticmethod
     def forward(
@@ -641,22 +652,139 @@ def install_magi2_training_autograd_patches(model: nn.Module, enable_grad_ckpt: 
         preview_mod.CoreMultiHeadMoE._route = _patched_route
         preview_mod._f1_train_autograd_patched = True
 
-    # 3. Wrap each TransformerLayer with non-reentrant gradient checkpointing when grad is enabled
-    if enable_grad_ckpt:
-        for layer in getattr(model, "layers", []):
-            if getattr(layer, "_f1_ckpt_wrapped", False):
-                continue
-            orig_fwd = layer.forward
+    # 3. Bypass @magi_compile on model.block + wrap Transformer.forward with differentiable
+    #    Ulysses undispatch & out-of-place Pre/PostAdapter scatter (zero in-place view errors!)
+    block = getattr(model, "block", None)
+    layers = getattr(block, "layers", None) if block is not None else getattr(model, "layers", [])
+    if block is not None and not getattr(block, "_f1_eager_wrapped", False):
+        def _eager_block_forward(
+            x: torch.Tensor,
+            rope: torch.Tensor,
+            varlen_handler: Any,
+            modality_dispatcher: Any,
+            cp_split_sizes: torch.Tensor,
+        ) -> torch.Tensor:
+            x = x.to(torch.bfloat16)
+            x = modality_dispatcher._permute(x)
+            for layer in block.layers:
+                if enable_grad_ckpt and torch.is_grad_enabled():
+                    x = checkpoint(
+                        lambda h, _l=layer: _l(h, rope, varlen_handler, modality_dispatcher, cp_split_sizes),
+                        x,
+                        use_reentrant=False,
+                    )
+                else:
+                    x = layer(x, rope, varlen_handler, modality_dispatcher, cp_split_sizes)
+            x = modality_dispatcher._inv_permute(x)
+            return x
 
-            def _make_ckpt_fwd(fn):
-                def _wrapped(*args, **kwargs):
-                    if torch.is_grad_enabled():
-                        return checkpoint(lambda *a: fn(*a, **kwargs), *args, use_reentrant=False)
-                    return fn(*args, **kwargs)
-                return _wrapped
+        block.forward = _eager_block_forward  # type: ignore[assignment]
+        block._f1_eager_wrapped = True
 
-            layer.forward = _make_ckpt_fwd(orig_fwd)  # type: ignore[assignment]
-            layer._f1_ckpt_wrapped = True
+    # Out-of-place PreAdapter / PostAdapter scatter when grad enabled
+    pre = getattr(model, "pre_adapter", None)
+    if pre is not None and not getattr(pre, "_f1_diff_wrapped", False):
+        orig_pre_fwd = pre.forward
+
+        def _diff_pre_fwd(x, coords_mapping, video_idx, audio_idx, text_idx, time_idx):
+            if not torch.is_grad_enabled():
+                return orig_pre_fwd(x, coords_mapping, video_idx, audio_idx, text_idx, time_idx)
+            rope = pre.rope_embedder(coords_mapping)
+            out = torch.zeros((x.shape[0], pre.adapter_dim), device=x.device, dtype=torch.float32)
+            if time_idx.numel() > 0:
+                t_val = pre.time_embedder(x.index_select(0, time_idx)[:, : pre.config.time_in_channels]).float()
+                out = out.index_add(0, time_idx, t_val)
+            if text_idx.numel() > 0:
+                txt_val = pre.text_embedder(x.index_select(0, text_idx)[:, : pre.config.text_in_channels]).float()
+                out = out.index_add(0, text_idx, txt_val)
+            if audio_idx.numel() > 0:
+                aud_val = pre.audio_embedder(x.index_select(0, audio_idx)[:, : pre.config.audio_in_channels]).float()
+                out = out.index_add(0, audio_idx, aud_val)
+            if video_idx.numel() > 0:
+                vid_val = pre.video_embedder(x.index_select(0, video_idx)[:, : pre.config.video_in_channels]).float()
+                out = out.index_add(0, video_idx, vid_val)
+            return out, rope
+
+        pre.forward = _diff_pre_fwd  # type: ignore[assignment]
+        pre._f1_diff_wrapped = True
+
+    post = getattr(model, "post_adapter", None)
+    if post is not None and not getattr(post, "_f1_diff_wrapped", False):
+        orig_post_fwd = post.forward
+
+        def _diff_post_fwd(x, video_idx, audio_idx):
+            if not torch.is_grad_enabled():
+                return orig_post_fwd(x, video_idx, audio_idx)
+            out = torch.zeros((x.shape[0], post.final_out_dim), device=x.device, dtype=torch.float32)
+            if video_idx.numel() > 0:
+                xv = post.final_norm_video(x.index_select(0, video_idx).to(post.final_norm_video.weight.dtype))
+                xv = post.final_linear_video(xv).to(torch.float32)
+                pad_v = post.final_out_dim - post.config.video_in_channels
+                if pad_v > 0:
+                    xv = F.pad(xv, (0, pad_v))
+                out = out.index_add(0, video_idx, xv)
+            if audio_idx.numel() > 0:
+                xa = post.final_norm_audio(x.index_select(0, audio_idx).to(post.final_norm_audio.weight.dtype))
+                xa = post.final_linear_audio(xa).to(torch.float32)
+                pad_a = post.final_out_dim - post.config.audio_in_channels
+                if pad_a > 0:
+                    xa = F.pad(xa, (0, pad_a))
+                out = out.index_add(0, audio_idx, xa)
+            return out
+
+        post.forward = _diff_post_fwd  # type: ignore[assignment]
+        post._f1_diff_wrapped = True
+
+    # Differentiable Transformer.forward (out-of-place time splice + _DiffUlyssesUndispatch)
+    if not getattr(model, "_f1_diff_transformer_wrapped", False):
+        orig_model_fwd = model.forward
+
+        def _diff_transformer_fwd(
+            x: torch.Tensor,
+            coords_mapping: torch.Tensor,
+            modality_mapping: torch.Tensor,
+            varlen_handler: Any,
+            time_token_sequence: Optional[torch.Tensor] = None,
+        ) -> torch.Tensor:
+            if not torch.is_grad_enabled():
+                return orig_model_fwd(x, coords_mapping, modality_mapping, varlen_handler, time_token_sequence)
+
+            sched = preview_mod.ulysses_scheduler()
+            x = sched.dispatch(x)
+            coords_mapping = sched.dispatch(coords_mapping)
+            modality_mapping = sched.dispatch(modality_mapping)
+            if time_token_sequence is not None:
+                time_token_sequence = sched.dispatch(time_token_sequence)
+            cp_split_sizes = sched.cp_split_sizes
+            cp_split_sizes_t = torch.tensor(cp_split_sizes, device=x.device, dtype=torch.long)
+
+            time_mask = modality_mapping == preview_mod.Modality.TIME
+            modality_mapping = modality_mapping.clone()
+            modality_mapping[time_mask] = preview_mod.Modality.TEXT
+            modality_dispatcher = preview_mod.ModalityDispatcher(modality_mapping, 3)
+            video_idx = (modality_mapping == preview_mod.Modality.VIDEO).nonzero().flatten()
+            audio_idx = (modality_mapping == preview_mod.Modality.AUDIO).nonzero().flatten()
+            text_idx = (modality_mapping == preview_mod.Modality.TEXT).nonzero().flatten()
+            time_idx = time_mask.nonzero().flatten()
+
+            x, rope = model.pre_adapter(x, coords_mapping, video_idx, audio_idx, text_idx, time_idx)
+            if time_token_sequence is not None and time_token_sequence.shape[-1] > 0:
+                tdim = time_token_sequence.shape[-1]
+                x = torch.cat([time_token_sequence.to(x.dtype), x[:, tdim:]], dim=-1)
+
+            x = model.block(
+                x,
+                rope,
+                varlen_handler=varlen_handler,
+                modality_dispatcher=modality_dispatcher,
+                cp_split_sizes=cp_split_sizes_t,
+            )
+            x_out = model.post_adapter(x, video_idx, audio_idx)
+            x_out = _DiffUlyssesUndispatch.apply(x_out, sched)
+            return x_out
+
+        model.forward = _diff_transformer_fwd  # type: ignore[assignment]
+        model._f1_diff_transformer_wrapped = True
 
 
 def attach_shared_base_lora(
@@ -697,8 +825,10 @@ def attach_shared_base_lora(
             for attr in ("final_linear_video", "final_linear_audio"):
                 _wrap_attr(post, attr, "post_adapter")
 
-    # 2. All 40 TransformerLayers (Attention + MoE split/merge/shared/modality + Routers + Dense MLP)
-    for idx, layer in enumerate(getattr(model, "layers", [])):
+    # 2. All 40 TransformerLayers (on model.block.layers for MAGI-2-preview, or model.layers)
+    block = getattr(model, "block", None)
+    layer_list = getattr(block, "layers", None) if block is not None else getattr(model, "layers", [])
+    for idx, layer in enumerate(layer_list or []):
         if cfg.adapt_attention and hasattr(layer, "attention"):
             for attr in ("linear_qkv", "linear_proj", "linear_g"):
                 _wrap_attr(layer.attention, attr, f"layers.{idx}.attention")
