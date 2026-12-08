@@ -1,11 +1,29 @@
 [
   {
-    "name": "teacache012_cfgdrop350_50step",
+    "name": "t3_50step_cfg750",
     "steps": 50,
     "refiner_steps": 5,
-    "cfg_drop_t": 350.0,
+    "cfg_drop_t": 750.0,
+    "teacache_thresh": 0.0,
+    "teacache_max_skip": 0,
+    "sparse_mode": "none"
+  },
+  {
+    "name": "t3_50step_tc012_cfg750",
+    "steps": 50,
+    "refiner_steps": 5,
+    "cfg_drop_t": 750.0,
     "teacache_thresh": 0.12,
     "teacache_max_skip": 2,
+    "sparse_mode": "none"
+  },
+  {
+    "name": "t3_100step_tc015_cfg750",
+    "steps": 100,
+    "refiner_steps": 5,
+    "cfg_drop_t": 750.0,
+    "teacache_thresh": 0.15,
+    "teacache_max_skip": 3,
     "sparse_mode": "none"
   }
 ]

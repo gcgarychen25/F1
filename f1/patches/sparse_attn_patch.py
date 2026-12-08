@@ -59,6 +59,10 @@ _PATCH_INSTALLED = False
 _PERM_CACHE: dict[tuple[int, int, int, int, int, int, str], tuple[torch.Tensor, torch.Tensor]] = {}
 _BLOCK_MASK_CACHE: dict[tuple[Any, ...], tuple[Any, float]] = {}
 _COMPILED_FLEX_ATTN: Optional[Callable[..., Any]] = None
+_VALID_LEN_BUFS: dict[str, torch.Tensor] = {}
+_AUD_RAD_BUFS: dict[str, torch.Tensor] = {}
+_MASK_MOD_CACHE: dict[tuple[str, str, int, int, int, int], Callable[..., Any]] = {}
+S_BUCKET_STEP = 2048
 
 
 def _get_compiled_flex_attention() -> Callable[..., Any]:
@@ -68,6 +72,62 @@ def _get_compiled_flex_attention() -> Callable[..., Any]:
 
         _COMPILED_FLEX_ATTN = torch.compile(flex_attention, dynamic=False)
     return _COMPILED_FLEX_ATTN
+
+
+def _get_static_mask_mod(
+    mode: str,
+    device: torch.device,
+    V: int,
+    A: int,
+    gt: int,
+    tiles_per_t: int,
+) -> tuple[Callable[..., Any], torch.Tensor, torch.Tensor]:
+    """Return a single static mask_mod closure + persistent 1-element GPU buffers.
+
+    Because the closure object & freevars never change across prompts or sparsity presets,
+    ``torch.compile(flex_attention, dynamic=False)`` compiles ONCE per static bucket shape!
+    """
+    dev_key = str(device)
+    if dev_key not in _VALID_LEN_BUFS:
+        _VALID_LEN_BUFS[dev_key] = torch.zeros((1,), dtype=torch.int32, device=device)
+        _AUD_RAD_BUFS[dev_key] = torch.ones((1,), dtype=torch.int32, device=device)
+    valid_buf = _VALID_LEN_BUFS[dev_key]
+    aud_rad_buf = _AUD_RAD_BUFS[dev_key]
+
+    mkey = (mode, dev_key, V, A, gt, tiles_per_t)
+    fn = _MASK_MOD_CACHE.get(mkey)
+    if fn is None:
+        if mode == "naive_video":
+            def _mask_mod_naive(b, h, q_idx, kv_idx):
+                s_valid = valid_buf[0]
+                aud_r = aud_rad_buf[0]
+                q_real = q_idx < s_valid
+                in_bounds = (q_real & (kv_idx < s_valid)) | ((~q_real) & (kv_idx == q_idx))
+                q_is_vid = q_idx < V
+                k_is_vid = kv_idx < V
+                q_is_aud = (q_idx >= V) & (q_idx < V + A)
+                k_is_aud = (kv_idx >= V) & (kv_idx < V + A)
+
+                q_gt_vid = (q_idx // BLOCK_SIZE) // tiles_per_t
+                k_gt_vid = (kv_idx // BLOCK_SIZE) // tiles_per_t
+                q_gt_aud = ((q_idx - V).clamp(min=0) * gt) // max(A, 1)
+                k_gt_aud = ((kv_idx - V).clamp(min=0) * gt) // max(A, 1)
+
+                va_ok = (~(q_is_vid & k_is_aud)) | ((q_gt_vid - k_gt_aud).abs() <= aud_r)
+                av_ok = (~(q_is_aud & k_is_vid)) | ((q_gt_aud - k_gt_vid).abs() <= aud_r)
+                return in_bounds & va_ok & av_ok
+
+            fn = _mask_mod_naive
+        else:
+            def _mask_mod_ap(b, h, q_idx, kv_idx):
+                s_valid = valid_buf[0]
+                q_real = q_idx < s_valid
+                # Real queries attend strictly within [0, s_valid); padded queries self-attend (finite softmax, 0 grad)
+                return (q_real & (kv_idx < s_valid)) | ((~q_real) & (kv_idx == q_idx))
+
+            fn = _mask_mod_ap
+        _MASK_MOD_CACHE[mkey] = fn
+    return fn, valid_buf, aud_rad_buf
 
 
 def build_video_tile_permutation(
@@ -99,24 +159,33 @@ def build_video_tile_permutation(
     return perm, inv_perm
 
 
-def build_tile_adjacency_matrix(cfg: BaseSparseConfig, seq_len: int, device: torch.device) -> tuple[torch.Tensor, torch.Tensor, float]:
+def build_tile_adjacency_matrix(
+    cfg: BaseSparseConfig,
+    seq_len: int,
+    device: torch.device,
+    seq_pad: Optional[int] = None,
+) -> tuple[torch.Tensor, torch.Tensor, float]:
     """Build exact ``(M, M)`` boolean ``(full_blocks, partial_blocks)`` and achieved video sparsity.
 
     Block layout (each block = 128 tokens):
       - ``[0 .. N_v_blk)``: exact 3D video tiles (``N_v_blk = (T/bt)*(H/bh)*(W/bw) = 448``)
-      - ``[N_v_blk .. M)``: tail blocks containing Audio (``A``) + Text (``S - V - A``) + optional end padding.
+      - ``[N_v_blk .. M_real)``: tail blocks containing Audio (``A``) + Text (``S - V - A``) + boundary pad
+      - ``[M_real .. M_pad)``: static bucket padding blocks (diagonal-only self-attend -> ~0 FLOPs, 0 NaNs).
     """
     T, H, W = cfg.video_shape
     bt, bh, bw = cfg.tile_shape
     V = T * H * W
     A = cfg.audio_tokens
     S = int(seq_len)
+    S_pad = int(seq_pad) if seq_pad is not None else S
     assert S >= V, f"seq_len {S} < video_tokens {V}"
+    assert S_pad >= S, f"seq_pad {S_pad} < seq_len {S}"
 
     gt, gh, gw = T // bt, H // bh, W // bw
     n_v = gt * gh * gw
     assert n_v * BLOCK_SIZE == V
-    M = (S + BLOCK_SIZE - 1) // BLOCK_SIZE
+    M_real = (S + BLOCK_SIZE - 1) // BLOCK_SIZE
+    M = (S_pad + BLOCK_SIZE - 1) // BLOCK_SIZE
 
     # 3D tile coordinates for the n_v video blocks
     t_id = torch.arange(n_v, device=device, dtype=torch.int32) // (gh * gw)
@@ -153,22 +222,28 @@ def build_tile_adjacency_matrix(cfg: BaseSparseConfig, seq_len: int, device: tor
     # All allowed Video<->Video tiles are 100% full 128x128 blocks (zero mask_mod inner overhead!)
     full_mat[:n_v, :n_v] = vv_allow
 
-    # Tail blocks [n_v .. M): Audio + Text (+ end padding on last block if S % 128 != 0)
-    if M > n_v:
-        # In audio_preserving: ALL tail blocks attend densely to ALL video & tail blocks
-        # (use partial_mat on blocks involving tail so exact kv_idx < S boundary is enforced cleanly;
-        # tail is only ~5 blocks out of 453 = 1.1% of blocks!)
+    # Real tail blocks [n_v .. M_real): Audio + Text (+ boundary block M_real-1)
+    if M_real > n_v:
         if cfg.mode == "audio_preserving":
-            partial_mat[n_v:, :] = True
-            partial_mat[:, n_v:] = True
-        elif cfg.mode == "naive_video":
-            # Restrict Audio<->Video cross-attention to local temporal window via mask_mod,
-            # while keeping Text tokens & Audio<->Audio dense.
-            partial_mat[n_v:, :] = True
-            partial_mat[:, n_v:] = True
+            # Full interior tail blocks [n_v .. M_real-1) are 100% valid -> fast full_mat (zero mask_mod!)
+            # Only the single boundary block (M_real - 1) needs partial_mat for exact kv_idx < S clipping.
+            b_full_end = M_real - 1 if (S % BLOCK_SIZE != 0) else M_real
+            if b_full_end > n_v:
+                full_mat[n_v:b_full_end, :b_full_end] = True
+                full_mat[:b_full_end, n_v:b_full_end] = True
+            if b_full_end < M_real:
+                b_end = M_real - 1
+                partial_mat[b_end, :M_real] = True
+                partial_mat[:M_real, b_end] = True
         else:
-            partial_mat[n_v:, :] = True
-            partial_mat[:, n_v:] = True
+            # naive_video: mask_mod enforces Audio<->Video temporal window on real tail blocks
+            partial_mat[n_v:M_real, :M_real] = True
+            partial_mat[:M_real, n_v:M_real] = True
+
+    # Strictly padded bucket tail blocks [M_real .. M): diagonal-only self-attend (finite softmax, ~0 FLOPs)
+    if M > M_real:
+        idx_pad = torch.arange(M_real, M, device=device)
+        partial_mat[idx_pad, idx_pad] = True
 
     return full_mat, partial_mat, vv_sparsity
 
@@ -182,9 +257,27 @@ def _pack_bool_mat_to_kv_blocks(mat: torch.Tensor) -> tuple[torch.Tensor, torch.
     return counts.view(1, 1, M).contiguous(), order.view(1, 1, M, M).contiguous()
 
 
-def build_base_sparse_block_mask(cfg: BaseSparseConfig, seq_len: int, device: torch.device) -> tuple[Any, float]:
-    """Build & cache compiled ``flex_attention`` ``BlockMask`` for Base DiT sample length ``seq_len``."""
+def build_base_sparse_block_mask(
+    cfg: BaseSparseConfig,
+    seq_len: int,
+    device: torch.device,
+    seq_pad: Optional[int] = None,
+) -> tuple[Any, float, torch.Tensor, torch.Tensor]:
+    """Build & cache compiled ``flex_attention`` ``BlockMask`` for Base DiT static bucket ``seq_pad``."""
     from torch.nn.attention.flex_attention import BlockMask
+
+    S = int(seq_len)
+    S_pad = int(seq_pad) if seq_pad is not None else S
+    T, H, W = cfg.video_shape
+    bt, bh, bw = cfg.tile_shape
+    V = T * H * W
+    A = cfg.audio_tokens
+    gt = T // bt
+    tiles_per_t = (H // bh) * (W // bw)
+
+    mask_mod, valid_buf, aud_rad_buf = _get_static_mask_mod(cfg.mode, device, V, A, gt, tiles_per_t)
+    M_real = (S + BLOCK_SIZE - 1) // BLOCK_SIZE
+    boundary_partial = (S % BLOCK_SIZE != 0)
 
     key = (
         cfg.mode,
@@ -197,49 +290,18 @@ def build_base_sparse_block_mask(cfg: BaseSparseConfig, seq_len: int, device: to
         cfg.frame0_sink,
         cfg.full_same_t_tile,
         cfg.radial_decay,
-        cfg.naive_audio_t_radius,
-        int(seq_len),
+        M_real,
+        boundary_partial,
+        S_pad,
         str(device),
     )
     cached = _BLOCK_MASK_CACHE.get(key)
     if cached is not None:
-        return cached
+        return cached[0], cached[1], valid_buf, aud_rad_buf
 
-    full_mat, partial_mat, vv_sparsity = build_tile_adjacency_matrix(cfg, seq_len, device)
+    full_mat, partial_mat, vv_sparsity = build_tile_adjacency_matrix(cfg, S, device, seq_pad=S_pad)
     partial_num, partial_idx = _pack_bool_mat_to_kv_blocks(partial_mat)
     full_num, full_idx = _pack_bool_mat_to_kv_blocks(full_mat)
-
-    T, H, W = cfg.video_shape
-    bt, bh, bw = cfg.tile_shape
-    V = T * H * W
-    A = cfg.audio_tokens
-    S = int(seq_len)
-    gt = T // bt
-    gh = H // bh
-    gw = W // bw
-    tiles_per_t = gh * gw
-
-    if cfg.mode == "naive_video":
-        aud_r = int(cfg.naive_audio_t_radius)
-
-        def mask_mod(b, h, q_idx, kv_idx):
-            in_bounds = (q_idx < S) & (kv_idx < S)
-            q_is_vid = q_idx < V
-            k_is_vid = kv_idx < V
-            q_is_aud = (q_idx >= V) & (q_idx < V + A)
-            k_is_aud = (kv_idx >= V) & (kv_idx < V + A)
-
-            q_gt_vid = (q_idx // BLOCK_SIZE) // tiles_per_t
-            k_gt_vid = (kv_idx // BLOCK_SIZE) // tiles_per_t
-            q_gt_aud = ((q_idx - V).clamp(min=0) * gt) // max(A, 1)
-            k_gt_aud = ((kv_idx - V).clamp(min=0) * gt) // max(A, 1)
-
-            va_ok = (~(q_is_vid & k_is_aud)) | ((q_gt_vid - k_gt_aud).abs() <= aud_r)
-            av_ok = (~(q_is_aud & k_is_vid)) | ((q_gt_aud - k_gt_vid).abs() <= aud_r)
-            return in_bounds & va_ok & av_ok
-    else:
-        def mask_mod(b, h, q_idx, kv_idx):
-            return (q_idx < S) & (kv_idx < S)
 
     bm = BlockMask.from_kv_blocks(
         kv_num_blocks=partial_num,
@@ -248,10 +310,10 @@ def build_base_sparse_block_mask(cfg: BaseSparseConfig, seq_len: int, device: to
         full_kv_indices=full_idx,
         BLOCK_SIZE=(BLOCK_SIZE, BLOCK_SIZE),
         mask_mod=mask_mod,
-        seq_lengths=(S, S),
+        seq_lengths=(S_pad, S_pad),
     )
     _BLOCK_MASK_CACHE[key] = (bm, vv_sparsity)
-    return bm, vv_sparsity
+    return bm, vv_sparsity, valid_buf, aud_rad_buf
 
 
 def apply_sink_correction_differentiable(
@@ -350,12 +412,23 @@ def _sparse_varlen_attention_with_sink(
         k_tiled = torch.cat([k_i[:V].index_select(0, perm), k_i[V:]], dim=0)
         v_tiled = torch.cat([v_i[:V].index_select(0, perm), v_i[V:]], dim=0)
 
-        # flex_attention layout: (1, H, S_b, D)
+        # Bucket-pad to static multiple of S_BUCKET_STEP (2048) -> ZERO Triton recompiles across prompts & cond/uncond!
+        S_pad = ((S_b + S_BUCKET_STEP - 1) // S_BUCKET_STEP) * S_BUCKET_STEP
+        pad_len = S_pad - S_b
+        if pad_len > 0:
+            q_tiled = F.pad(q_tiled, (0, 0, 0, 0, 0, pad_len))
+            k_tiled = F.pad(k_tiled, (0, 0, 0, 0, 0, pad_len))
+            v_tiled = F.pad(v_tiled, (0, 0, 0, 0, 0, pad_len))
+
+        # flex_attention layout: (1, H, S_pad, D)
         q_bhsd = q_tiled.transpose(0, 1).unsqueeze(0).contiguous()
         k_bhsd = k_tiled.transpose(0, 1).unsqueeze(0).contiguous()
         v_bhsd = v_tiled.transpose(0, 1).unsqueeze(0).contiguous()
 
-        bm, _ = build_base_sparse_block_mask(cfg, S_b, q.device)
+        bm, _, valid_buf, aud_rad_buf = build_base_sparse_block_mask(cfg, S_b, q.device, seq_pad=S_pad)
+        valid_buf.fill_(S_b)
+        aud_rad_buf.fill_(int(cfg.naive_audio_t_radius))
+
         out_bhsd, lse_bhs = compiled_fa(
             q_bhsd,
             k_bhsd,
@@ -364,6 +437,9 @@ def _sparse_varlen_attention_with_sink(
             scale=scale,
             return_lse=True,
         )
+        # Slice strictly back to real tokens [0:S_b] before sink correction & unpermutation
+        out_bhsd = out_bhsd[:, :, :S_b, :]
+        lse_bhs = lse_bhs[:, :, :S_b]
         out_bhsd = apply_sink_correction_differentiable(out_bhsd, lse_bhs, sink, sink_layout=sink_layout)
         out_tiled = out_bhsd.squeeze(0).transpose(0, 1).contiguous()
         # Unpermute video prefix back to canonical row-major (T, H, W)

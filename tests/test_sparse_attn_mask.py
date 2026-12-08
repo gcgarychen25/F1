@@ -52,9 +52,11 @@ def test_sparsity_presets_and_audio_invariance() -> None:
         assert M == math.ceil(S / BLOCK_SIZE)
         # Frame-0 visual sink (tiles 0..27) must be 100% attended by every video tile
         assert bool(full_mat[:n_v, :28].all()), f"{name}: Frame-0 sink not preserved"
-        # Audio+Text tail blocks [448..M) must be 100% dense in audio_preserving mode
-        assert bool(partial_mat[n_v:, :].all()), f"{name}: Tail Q not dense"
-        assert bool(partial_mat[:, n_v:].all()), f"{name}: Tail K not dense"
+        # Audio+Text tail blocks [448..M) must be 100% covered by full_mat | partial_mat in audio_preserving mode
+        covered = full_mat | partial_mat
+        assert bool(covered[n_v:, :].all()), f"{name}: Tail Q not dense"
+        assert bool(covered[:, n_v:].all()), f"{name}: Tail K not dense"
+        assert not bool((full_mat & partial_mat).any()), f"{name}: full_mat & partial_mat must be disjoint"
         print(f"  preset {name}: video_sparsity={sp * 100:.2f}% (active={100*(1-sp):.2f}%)")
 
 
