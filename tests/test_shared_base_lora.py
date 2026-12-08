@@ -15,6 +15,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from f1.training.shared_base_lora import (
+    CriticMultiLayerGANHead,
     GroupedLoRALinear,
     RouterLoRAAdapter,
     SharedBaseLoRAConfig,
@@ -23,7 +24,11 @@ from f1.training.shared_base_lora import (
     _pytorch_mh_moe_fwd_ref,
     attach_shared_base_lora,
     dmd2_surrogate_loss,
+    dmd2_with_adv_surrogate_loss,
     flow_ode_warmstart_loss,
+    gan_disc_loss_fake,
+    gan_disc_loss_real,
+    gan_gen_loss,
 )
 
 
@@ -143,8 +148,159 @@ def test_ode_and_dmd2_losses_descend() -> None:
     print(f"  ODE loss descent {losses[0]:.4f} -> {losses[-1]:.4f} + DMD2 grad check OK ({info})")
 
 
+class _MockModDisp:
+    def __init__(self, mod_map: torch.Tensor) -> None:
+        self.permuted_modality_mapping = mod_map
+
+
+class _MockMhcLayer(nn.Module):
+    def __init__(self, d: int) -> None:
+        super().__init__()
+        self.w = nn.Linear(d, d)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return x + 0.1 * torch.tanh(self.w(x))
+
+
+class _MockCheckpointedBlock(nn.Module):
+    def __init__(self, n_layers: int, d: int) -> None:
+        super().__init__()
+        self.layers = nn.ModuleList([_MockMhcLayer(d) for _ in range(n_layers)])
+        self._f1_eager_wrapped = True
+        self._f1_layer_tap = None
+
+    def forward(self, x: torch.Tensor, mod_disp: _MockModDisp) -> torch.Tensor:
+        from torch.utils.checkpoint import checkpoint
+
+        for idx, layer in enumerate(self.layers):
+            if torch.is_grad_enabled():
+                x = checkpoint(lambda h, _l=layer: _l(h), x, use_reentrant=False)
+            else:
+                x = layer(x)
+            if self._f1_layer_tap is not None:
+                self._f1_layer_tap(idx, x, mod_disp)
+        return x
+
+
+class _MockCriticModel(nn.Module):
+    def __init__(self, n_layers: int = 6, d: int = 16) -> None:
+        super().__init__()
+        self.block = _MockCheckpointedBlock(n_layers, d)
+
+    def forward(self, x: torch.Tensor, mod_disp: _MockModDisp) -> torch.Tensor:
+        return self.block(x, mod_disp)
+
+
+def test_critic_gan_head_zero_init_modality_and_vjp_exactness() -> None:
+    torch.manual_seed(123)
+    S, streams, D = 12, 4, 16
+    # 6 video (0), 3 audio (1), 3 text (2) tokens
+    mod_map = torch.tensor([0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 2], dtype=torch.int64)
+    mod_disp = _MockModDisp(mod_map)
+    model = _MockCriticModel(n_layers=6, d=D)
+    gan = CriticMultiLayerGANHead(model, layer_indices=(1, 3, 5), hidden_size=D)
+
+    x_fake = torch.randn(S, streams, D, requires_grad=True)
+    # 1. Exact zero-init logit invariant
+    with gan.capture():
+        _ = model(x_fake, mod_disp)
+    logit0 = gan.compute_logit()
+    assert logit0.item() == 0.0, f"Expected exact zero-init logit, got {logit0.item()}"
+
+    # 2. Text-token exclusion + Video/Audio sensitivity
+    with torch.no_grad():
+        gan.proj.weight.normal_(mean=0.0, std=0.2)
+    x_alt_text = x_fake.detach().clone()
+    x_alt_text[9:] += 50.0  # perturb TEXT tokens massively
+    with torch.no_grad():
+        with gan.capture():
+            _ = model(x_fake, mod_disp)
+        l_base = gan.compute_logit()
+        with gan.capture():
+            _ = model(x_alt_text, mod_disp)
+        l_txt = gan.compute_logit()
+    assert abs(float(l_base.item() - l_txt.item())) < 1e-6, "TEXT tokens leaked into Video+Audio GAN head!"
+
+    x_alt_aud = x_fake.detach().clone()
+    x_alt_aud[6:9] += 2.0  # perturb AUDIO tokens
+    with torch.no_grad():
+        with gan.capture():
+            _ = model(x_alt_aud, mod_disp)
+        l_aud = gan.compute_logit()
+    assert abs(float(l_base.item() - l_aud.item())) > 1e-3, "AUDIO tokens did not influence GAN logit!"
+
+    # 3. Sequential fake/real grad accumulation == joint (fake + real) backward under checkpointing!
+    x_real = torch.randn(S, streams, D)
+    model.zero_grad(set_to_none=True)
+    gan.zero_grad(set_to_none=True)
+    with gan.capture():
+        _ = model(x_fake.detach(), mod_disp)
+    lf = gan_disc_loss_fake(gan.compute_logit())
+    with gan.capture():
+        _ = model(x_real, mod_disp)
+    lr = gan_disc_loss_real(gan.compute_logit())
+    (0.01 * (lf + lr)).backward()
+    g_joint_w = model.block.layers[0].w.weight.grad.detach().clone()
+    g_joint_head = gan.proj.weight.grad.detach().clone()
+    assert g_joint_w.abs().sum().item() > 0, "Checkpointed Critic layer received zero GAN gradient!"
+
+    model.zero_grad(set_to_none=True)
+    gan.zero_grad(set_to_none=True)
+    with gan.capture():
+        _ = model(x_fake.detach(), mod_disp)
+    (0.01 * gan_disc_loss_fake(gan.compute_logit())).backward()
+    with gan.capture():
+        _ = model(x_real, mod_disp)
+    (0.01 * gan_disc_loss_real(gan.compute_logit())).backward()
+    err_acc_w = (g_joint_w - model.block.layers[0].w.weight.grad).abs().max().item()
+    err_acc_h = (g_joint_head - gan.proj.weight.grad).abs().max().item()
+    assert err_acc_w < 1e-6 and err_acc_h < 1e-6, f"Grad accum mismatch: {err_acc_w}, {err_acc_h}"
+
+    # 4. Exact chain-rule VJP (zero Student/Critic graph overlap) == direct end-to-end backprop!
+    student = nn.Linear(D, D)
+    z = torch.randn(S, streams, D)
+    t_eval = 0.4
+    eps = torch.randn(S, streams, D)
+    lam_adv = 0.003
+
+    # Direct end-to-end gradient into student
+    for p in model.parameters():
+        p.requires_grad_(False)
+    for p in gan.parameters():
+        p.requires_grad_(False)
+    student.zero_grad(set_to_none=True)
+    x0_e2e = student(z)
+    xe_e2e = (1.0 - t_eval) * x0_e2e + t_eval * eps
+    with gan.capture():
+        _ = model(xe_e2e, mod_disp)
+    (lam_adv * gan_gen_loss(gan.compute_logit())).backward()
+    g_stu_e2e = student.weight.grad.detach().clone()
+
+    # Decoupled two-stage VJP (matching train_base_distill.py)
+    student.zero_grad(set_to_none=True)
+    with torch.no_grad():
+        x0_det = student(z)
+    x0_in = x0_det.detach().clone().requires_grad_(True)
+    xe_vjp = (1.0 - t_eval) * x0_in + t_eval * eps
+    with gan.capture():
+        _ = model(xe_vjp, mod_disp)
+    (g_x0,) = torch.autograd.grad(gan_gen_loss(gan.compute_logit()), (x0_in,))
+    x0_stu = student(z)
+    # Zero DMD term (v_real == v_fake) so only lambda_adv VJP contributes
+    zeros = torch.zeros_like(x0_stu)
+    l_surr, info = dmd2_with_adv_surrogate_loss(
+        x0_stu, zeros, zeros, zeros, zeros, zeros, grad_adv_video=g_x0, grad_adv_audio=zeros, lambda_adv=lam_adv
+    )
+    l_surr.backward()
+    err_vjp = (g_stu_e2e - student.weight.grad).abs().max().item()
+    assert err_vjp < 1e-6, f"Student VJP mismatch: {err_vjp}"
+    gan.remove_hooks()
+    print(f"  Atlas CriticMultiLayerGANHead OK: err_acc={max(err_acc_w, err_acc_h):.2e}, err_vjp={err_vjp:.2e}, info={info}")
+
+
 if __name__ == "__main__":
     test_mh_moe_autograd_finite_diff()
     test_grouped_lora_zero_init_and_isolation()
     test_ode_and_dmd2_losses_descend()
+    test_critic_gan_head_zero_init_modality_and_vjp_exactness()
     print("SHARED_BASE_LORA_UNIT_TEST_OK")

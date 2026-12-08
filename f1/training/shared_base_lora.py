@@ -310,6 +310,17 @@ class _DiffEPUndispatch(torch.autograd.Function):
         return ctx.dispatch_fn(grad_out.contiguous(), ep_group=ctx.ep_group), None, None, None
 
 
+class _DiffUlyssesDispatch(torch.autograd.Function):
+    @staticmethod
+    def forward(ctx, x: torch.Tensor, sched: Any) -> torch.Tensor:
+        ctx.sched = sched
+        return sched.dispatch(x)
+
+    @staticmethod
+    def backward(ctx, grad_out: torch.Tensor):
+        return ctx.sched.undispatch(grad_out.contiguous()), None
+
+
 class _DiffUlyssesUndispatch(torch.autograd.Function):
     @staticmethod
     def forward(ctx, x: torch.Tensor, sched: Any) -> torch.Tensor:
@@ -774,7 +785,7 @@ def install_magi2_training_autograd_patches(model: nn.Module, enable_grad_ckpt: 
         ) -> torch.Tensor:
             x = x.to(torch.bfloat16)
             x = modality_dispatcher._permute(x)
-            for layer in block.layers:
+            for layer_idx, layer in enumerate(block.layers):
                 if enable_grad_ckpt and torch.is_grad_enabled():
                     x = checkpoint(
                         lambda h, _l=layer: _l(h, rope, varlen_handler, modality_dispatcher, cp_split_sizes),
@@ -783,6 +794,9 @@ def install_magi2_training_autograd_patches(model: nn.Module, enable_grad_ckpt: 
                     )
                 else:
                     x = layer(x, rope, varlen_handler, modality_dispatcher, cp_split_sizes)
+                tap_fn = getattr(block, "_f1_layer_tap", None)
+                if tap_fn is not None:
+                    tap_fn(layer_idx, x, modality_dispatcher)
             x = modality_dispatcher._inv_permute(x)
             return x
 
@@ -855,7 +869,7 @@ def install_magi2_training_autograd_patches(model: nn.Module, enable_grad_ckpt: 
                 return orig_model_fwd(x, coords_mapping, modality_mapping, varlen_handler, time_token_sequence)
 
             sched = preview_mod.ulysses_scheduler()
-            x = sched.dispatch(x)
+            x = _DiffUlyssesDispatch.apply(x, sched)
             coords_mapping = sched.dispatch(coords_mapping)
             modality_mapping = sched.dispatch(modality_mapping)
             if time_token_sequence is not None:
@@ -1039,3 +1053,230 @@ def dmd2_surrogate_loss(
         "dmd2_grad_norm_v": round(float(norm_v.item()), 6),
         "dmd2_grad_norm_a": round(float(norm_a.item()), 6),
     }
+
+
+# -----------------------------------------------------------------------------
+# Atlas-Style Zero-VRAM Multi-Layer Video+Audio Critic GAN Head (W2-T1)
+# -----------------------------------------------------------------------------
+
+
+class _DiffAllReduceSum(torch.autograd.Function):
+    """Differentiable sum across CP ranks for exact global sequence mean pooling.
+
+    Because every CP rank evaluates the identical scalar loss L(y) from global sum y = sum_r x_r,
+    dL/dx_r = dL/dy * 1 = grad_out (exact pass-through in backward without multiplying by cp_size).
+    """
+
+    @staticmethod
+    def forward(ctx, x: torch.Tensor, group: Any) -> torch.Tensor:
+        if group is None or not dist.is_available() or not dist.is_initialized():
+            return x
+        out = x.clone()
+        dist.all_reduce(out, op=dist.ReduceOp.SUM, group=group)
+        return out
+
+    @staticmethod
+    def backward(ctx, grad_out: torch.Tensor):
+        return grad_out, None
+
+
+def _global_masked_mean(
+    h: torch.Tensor,
+    mask: torch.Tensor,
+    cp_group: Any = None,
+) -> torch.Tensor:
+    """Compute exact global mean over masked tokens across CP ranks (shape [D])."""
+    m = mask.to(device=h.device, dtype=torch.float32).unsqueeze(-1)
+    local_sum = (h.float() * m).sum(dim=0)
+    local_cnt = m.sum()
+    global_sum = _DiffAllReduceSum.apply(local_sum, cp_group)
+    if cp_group is not None and dist.is_available() and dist.is_initialized():
+        cnt_t = local_cnt.detach().clone()
+        dist.all_reduce(cnt_t, op=dist.ReduceOp.SUM, group=cp_group)
+    else:
+        cnt_t = local_cnt.detach()
+    return global_sum / cnt_t.clamp_min(1.0)
+
+
+class CriticMultiLayerGANHead(nn.Module):
+    """Zero-backbone-overhead multi-layer Video+Audio GAN head on Critic features (Atlas App. B.5).
+
+    Hooks intermediate TransformerLayers of the shared 114B base (while in ``mode='critic'``),
+    mean-pools Video tokens and Audio tokens separately across all CP ranks (excluding Text/Pad),
+    applies parameter-free LayerNorm to each vector, concatenates them, and projects to a single
+    real/fake logit via a **zero-initialized** linear layer (<1 MB total parameters).
+    """
+
+    def __init__(
+        self,
+        model: nn.Module,
+        layer_indices: tuple[int, ...] = (14, 22, 30),
+        hidden_size: Optional[int] = None,
+        video_modality_id: int = 0,
+        audio_modality_id: int = 1,
+        cp_group: Any = None,
+        device: Optional[torch.device] = None,
+    ) -> None:
+        super().__init__()
+        block = getattr(model, "block", None)
+        layers = getattr(block, "layers", None) if block is not None else getattr(model, "layers", None)
+        assert layers is not None and len(layers) > 0, "Model must expose block.layers or layers"
+        n_layers = len(layers)
+        # Keep unique sorted valid layer indices (gracefully clamped for small unit-test models)
+        resolved = tuple(sorted({min(max(0, int(i)), n_layers - 1) for i in layer_indices}))
+        self.layer_indices = resolved
+        self.video_modality_id = int(video_modality_id)
+        self.audio_modality_id = int(audio_modality_id)
+        self.cp_group = cp_group
+
+        if hidden_size is None:
+            # Infer hidden_size from layer attention or first parameter
+            first_layer = layers[0]
+            attn = getattr(first_layer, "attention", None)
+            if attn is not None and hasattr(attn, "linear_proj"):
+                lp = attn.linear_proj
+                base_lp = getattr(lp, "base", lp)
+                hidden_size = int(getattr(base_lp, "out_features", 3072))
+            else:
+                hidden_size = 3072
+        self.hidden_size = int(hidden_size)
+
+        # 2 vectors (video + audio) per hooked layer, projected via exact zero-init linear layer
+        in_dim = 2 * len(self.layer_indices) * self.hidden_size
+        self.proj = nn.Linear(in_dim, 1, bias=True, device=device, dtype=torch.float32)
+        with torch.no_grad():
+            self.proj.weight.zero_()
+            self.proj.bias.zero_()
+
+        self._capturing = False
+        self._captured: dict[int, tuple[torch.Tensor, torch.Tensor]] = {}
+        self._handles: list[Any] = []
+        self._block_ref: Optional[nn.Module] = None
+        if block is not None and getattr(block, "_f1_eager_wrapped", False):
+            # Attach directly to post-checkpoint layer tap so activation checkpointing
+            # never strips grad_fn or double-fires hooks during backward recomputation!
+            block._f1_layer_tap = self._on_layer_tap
+            self._block_ref = block
+        else:
+            for idx in self.layer_indices:
+                self._handles.append(layers[idx].register_forward_hook(self._make_hook(idx)))
+
+    def _on_layer_tap(self, layer_idx: int, output: Any, modality_dispatcher: Any = None) -> None:
+        if not self._capturing or layer_idx not in self.layer_indices:
+            return
+        out_t = output[0] if isinstance(output, (tuple, list)) else output
+        h = out_t.float().mean(dim=1) if out_t.ndim == 3 else out_t.float()
+        mod_map = getattr(modality_dispatcher, "permuted_modality_mapping", None)
+        if mod_map is None:
+            vid_mask = torch.ones(h.shape[0], dtype=torch.bool, device=h.device)
+            aud_mask = torch.zeros(h.shape[0], dtype=torch.bool, device=h.device)
+        else:
+            vid_mask = mod_map == self.video_modality_id
+            aud_mask = mod_map == self.audio_modality_id
+
+        cp_grp = self.cp_group
+        if cp_grp is None and dist.is_available() and dist.is_initialized():
+            try:
+                from inference.infra.distributed import psm
+
+                if psm.get_world_size("cp") > 1:
+                    cp_grp = psm.get_parallel_group("cp")
+            except Exception:
+                cp_grp = None
+
+        v_mean = _global_masked_mean(h, vid_mask, cp_group=cp_grp)
+        a_mean = _global_masked_mean(h, aud_mask, cp_group=cp_grp)
+        v_norm = F.layer_norm(v_mean, (v_mean.shape[-1],), weight=None, bias=None)
+        a_norm = F.layer_norm(a_mean, (a_mean.shape[-1],), weight=None, bias=None)
+        self._captured[layer_idx] = (v_norm, a_norm)
+
+    def _make_hook(self, layer_idx: int):
+        def _hook(_mod: nn.Module, args: tuple[Any, ...], output: Any) -> None:
+            if not self._capturing:
+                return
+            mod_disp = None
+            for a in args:
+                if hasattr(a, "permuted_modality_mapping"):
+                    mod_disp = a
+                    break
+            self._on_layer_tap(layer_idx, output, mod_disp)
+
+        return _hook
+
+    class _CaptureCtx:
+        def __init__(self, head: "CriticMultiLayerGANHead") -> None:
+            self.head = head
+
+        def __enter__(self) -> "CriticMultiLayerGANHead":
+            self.head._captured.clear()
+            self.head._capturing = True
+            return self.head
+
+        def __exit__(self, exc_type, exc, tb) -> None:
+            self.head._capturing = False
+
+    def capture(self) -> "_CaptureCtx":
+        return self._CaptureCtx(self)
+
+    def compute_logit(self) -> torch.Tensor:
+        """Compute scalar real/fake logit from the captured multi-layer Video+Audio features."""
+        vecs: list[torch.Tensor] = []
+        for idx in self.layer_indices:
+            assert idx in self._captured, f"Missing captured features for layer {idx}"
+            v_norm, a_norm = self._captured[idx]
+            vecs.append(v_norm)
+            vecs.append(a_norm)
+        feat = torch.cat(vecs, dim=-1).to(device=self.proj.weight.device, dtype=torch.float32)
+        self._captured.clear()
+        return self.proj(feat).squeeze(-1)
+
+    def remove_hooks(self) -> None:
+        if self._block_ref is not None and getattr(self._block_ref, "_f1_layer_tap", None) == self._on_layer_tap:
+            self._block_ref._f1_layer_tap = None
+            self._block_ref = None
+        for h in self._handles:
+            h.remove()
+        self._handles.clear()
+
+
+def gan_disc_loss_real(logit_real: torch.Tensor) -> torch.Tensor:
+    """Non-saturating logistic discriminator loss on real Teacher sequences (Atlas App. B.5)."""
+    return F.softplus(-logit_real.float())
+
+
+def gan_disc_loss_fake(logit_fake: torch.Tensor) -> torch.Tensor:
+    """Non-saturating logistic discriminator loss on Student rollouts (Atlas App. B.5)."""
+    return F.softplus(logit_fake.float())
+
+
+def gan_gen_loss(logit_fake: torch.Tensor) -> torch.Tensor:
+    """Non-saturating logistic generator adversarial loss (Atlas App. B.5)."""
+    return F.softplus(-logit_fake.float())
+
+
+def dmd2_with_adv_surrogate_loss(
+    x0_hat_video: torch.Tensor,
+    x0_hat_audio: torch.Tensor,
+    v_real_video: torch.Tensor,
+    v_fake_video: torch.Tensor,
+    v_real_audio: torch.Tensor,
+    v_fake_audio: torch.Tensor,
+    grad_adv_video: Optional[torch.Tensor] = None,
+    grad_adv_audio: Optional[torch.Tensor] = None,
+    lambda_audio: float = 1.5,
+    lambda_adv: float = 0.003,
+) -> tuple[torch.Tensor, dict[str, float]]:
+    """Exact combined L_G = L_DMD2 + lambda_adv * L_adv via chain-rule VJP (zero Student/Critic graph overlap)."""
+    dmd_loss, info = dmd2_surrogate_loss(
+        x0_hat_video, x0_hat_audio, v_real_video, v_fake_video, v_real_audio, v_fake_audio, lambda_audio=lambda_audio
+    )
+    total = dmd_loss
+    if grad_adv_video is not None and grad_adv_audio is not None and lambda_adv > 0.0:
+        adv_surr = (
+            (x0_hat_video.float() * grad_adv_video.detach().float()).sum()
+            + (x0_hat_audio.float() * grad_adv_audio.detach().float()).sum()
+        )
+        total = total + float(lambda_adv) * adv_surr
+        info["adv_vjp_norm_v"] = round(float(grad_adv_video.detach().float().norm().item()), 6)
+        info["adv_vjp_norm_a"] = round(float(grad_adv_audio.detach().float().norm().item()), 6)
+    return total, info

@@ -123,13 +123,22 @@ def main() -> None:
     parser.add_argument("--null-emb-pt", type=Path, required=True)
     parser.add_argument("--save-dir", type=Path, required=True)
     parser.add_argument("--init-adapter-pt", type=Path, default=None, help="Optional W1-T6 warm-start checkpoint")
-    parser.add_argument("--steps", type=int, default=1000)
+    parser.add_argument("--steps", type=int, default=600)
     parser.add_argument("--save-every", type=int, default=100)
     parser.add_argument("--rank", type=int, default=128)
-    parser.add_argument("--lr", type=float, default=1e-4)
-    parser.add_argument("--critic-lr", type=float, default=2e-4)
+    parser.add_argument("--lr", type=float, default=5e-5, help="Student LoRA LR (Atlas: higher than critic_lr)")
+    parser.add_argument("--critic-lr", type=float, default=2e-5, help="Critic LoRA LR (Atlas App. B.5 asymmetric)")
+    parser.add_argument("--adv-lr", type=float, default=2e-4, help="Zero-init Critic GAN head LR (Atlas App. B.5)")
+    parser.add_argument("--adam-beta1", type=float, default=-1.0, help="Auto: 0.0 in dmd2 (Atlas App. B.5), 0.9 in warmstart")
+    parser.add_argument("--adam-beta2", type=float, default=-1.0, help="Auto: 0.999 in dmd2, 0.95 in warmstart")
+    parser.add_argument("--critic-steps-per-student", type=int, default=5, help="Atlas 5:1 Critic:Student update cadence in dmd2")
+    parser.add_argument("--p-t1", type=float, default=0.15, help="Atlas Tab. H5 explicit pure-noise (t=1.0) prob in warmstart")
     parser.add_argument("--lambda-audio", type=float, default=1.5)
-    parser.add_argument("--rollout-steps", type=int, default=8, help="Student inference steps for DMD2 rollout")
+    parser.add_argument("--disable-critic-gan", action="store_true", help="Disable Atlas zero-VRAM multi-layer Critic GAN head in dmd2")
+    parser.add_argument("--gan-layers", type=str, default="14,22,30", help="Comma-separated Critic layers tapped by GAN head")
+    parser.add_argument("--lambda-adv", type=float, default=0.003, help="Atlas App. B.5 generator adversarial loss weight")
+    parser.add_argument("--lambda-disc", type=float, default=0.01, help="Atlas App. B.5 critic discriminator loss weight")
+    parser.add_argument("--rollout-steps", type=int, default=8, help="Student inference steps for DMD2 consistency-jump rollout")
     parser.add_argument("--sparse-mode", choices=["none", "audio_preserving"], default="none")
     parser.add_argument(
         "--sparse-curriculum-start",
@@ -150,10 +159,14 @@ def main() -> None:
     import sm80_patch
     import sparse_attn_patch
     from f1.training.shared_base_lora import (
+        CriticMultiLayerGANHead,
         SharedBaseLoRAConfig,
         attach_shared_base_lora,
-        dmd2_surrogate_loss,
+        dmd2_with_adv_surrogate_loss,
         flow_ode_warmstart_loss,
+        gan_disc_loss_fake,
+        gan_disc_loss_real,
+        gan_gen_loss,
     )
 
     sm80_patch.apply_sm80_patches()
@@ -194,13 +207,24 @@ def main() -> None:
     )
     ctrl = attach_shared_base_lora(model, cfg=lora_cfg, install_autograd_patches=True)
 
+    use_critic_gan = (args.stage == "dmd2") and (not args.disable_critic_gan)
+    gan_layers = tuple(int(x.strip()) for x in args.gan_layers.split(",") if x.strip())
+    gan_head = (
+        CriticMultiLayerGANHead(model, layer_indices=gan_layers, device=device)
+        if use_critic_gan
+        else None
+    )
+
     if args.init_adapter_pt is not None and args.init_adapter_pt.is_file():
         sd = torch.load(args.init_adapter_pt, map_location="cpu", weights_only=True)
+        gan_sd = sd.pop("__f1_gan_head__", None) if isinstance(sd, dict) else None
         missing, unexpected = model.load_state_dict(sd, strict=False)
+        if gan_head is not None and isinstance(gan_sd, dict):
+            gan_head.load_state_dict(gan_sd, strict=True)
         if rank == 0:
             print(
                 f"[f1-train] Loaded init adapters from {args.init_adapter_pt} "
-                f"(loaded={len(sd)}, unexpected={len(unexpected)})",
+                f"(loaded={len(sd)}, unexpected={len(unexpected)}, gan_loaded={gan_sd is not None})",
                 flush=True,
             )
 
@@ -231,11 +255,29 @@ def main() -> None:
     null_emb = _broadcast_tensor(null_cpu, device, torch.bfloat16)
     data_proxy = Magi2DataProxy(config.evaluation_config.data_proxy_config)
 
-    opt_high = torch.optim.AdamW(ctrl.adapter_parameters("student_high"), lr=args.lr, weight_decay=0.01)
-    opt_low = torch.optim.AdamW(ctrl.adapter_parameters("student_low"), lr=args.lr, weight_decay=0.01)
-    opt_critic = torch.optim.AdamW(ctrl.adapter_parameters("critic"), lr=args.critic_lr, weight_decay=0.01)
+    # Atlas App. B.5 optimization defaults: Adam(beta1=0, beta2=0.999) + asymmetric LRs in dmd2
+    beta1 = args.adam_beta1 if args.adam_beta1 >= 0.0 else (0.0 if args.stage == "dmd2" else 0.9)
+    beta2 = args.adam_beta2 if args.adam_beta2 >= 0.0 else (0.999 if args.stage == "dmd2" else 0.95)
+    wd = 0.0 if args.stage == "dmd2" else 0.01
 
-    def _sync_grads(mode: str) -> float:
+    opt_high = torch.optim.AdamW(ctrl.adapter_parameters("student_high"), lr=args.lr, betas=(beta1, beta2), weight_decay=wd)
+    opt_low = torch.optim.AdamW(ctrl.adapter_parameters("student_low"), lr=args.lr, betas=(beta1, beta2), weight_decay=wd)
+    opt_critic = torch.optim.AdamW(ctrl.adapter_parameters("critic"), lr=args.critic_lr, betas=(beta1, beta2), weight_decay=wd)
+    opt_gan = (
+        torch.optim.AdamW(gan_head.parameters(), lr=args.adv_lr, betas=(beta1, beta2), weight_decay=0.0)
+        if gan_head is not None
+        else None
+    )
+
+    if rank == 0:
+        print(
+            f"[f1-train] Opt: betas=({beta1},{beta2}) wd={wd} lr={args.lr} critic_lr={args.critic_lr} "
+            f"adv_lr={args.adv_lr} critic_per_student={args.critic_steps_per_student} "
+            f"p_t1={args.p_t1} critic_gan={use_critic_gan} gan_layers={gan_layers}",
+            flush=True,
+        )
+
+    def _sync_grads(mode: str, extra_params: Optional[list[torch.nn.Parameter]] = None) -> float:
         sq = 0.0
         for name, p in model.named_parameters():
             if not p.requires_grad or f".{mode}" not in name:
@@ -247,6 +289,14 @@ def main() -> None:
             if p.grad is not None:
                 gn = float(p.grad.float().norm().item())
                 sq += gn * gn
+        if extra_params:
+            for p in extra_params:
+                if p.requires_grad:
+                    g = p.grad if p.grad is not None else torch.zeros_like(p)
+                    dist.all_reduce(g, op=dist.ReduceOp.AVG)
+                    p.grad = g
+                    gn = float(p.grad.float().norm().item())
+                    sq += gn * gn
         return sq ** 0.5
 
     rng = random.Random(args.seed)
@@ -271,41 +321,51 @@ def main() -> None:
                     flush=True,
                 )
 
-        # Rank 0 selects trace (or prompt-only for DMD2) & timestep cleanly, broadcasts to all 8 ranks
+        # Rank 0 selects trace (or prompt-only rollout + real GAN trace for DMD2) & timestep cleanly
         if rank == 0:
+            # Always load a real Teacher trace (used for warmstart OR Atlas Critic GAN real distribution)
+            tf_real = trace_files[rng.randrange(len(trace_files))]
+            pay_real = torch.load(tf_real, map_location="cpu", weights_only=True)
+            sid_real = str(pay_real["sample_id"])
+            x0_v_c = pay_real["video_latent"].float()
+            x1_v_c = pay_real["init_video_noise"].float()
+            x0_a_c = pay_real["audio_latent"].float()
+            x1_a_c = pay_real["init_audio_noise"].float()
+            txt_real_c = torch.load(args.emb_dir / f"{sid_real}.pt", map_location="cpu", weights_only=True).to(torch.bfloat16)
+
             if args.stage == "dmd2" and dmd2_prompt_ids:
-                sid = dmd2_prompt_ids[rng.randrange(len(dmd2_prompt_ids))]
-                x0_v_c = torch.zeros((1, 48, 32, 32, 56), dtype=torch.float32)
-                x0_a_c = torch.zeros((1, 250, 64), dtype=torch.float32)
-                x1_v_c = torch.randn((1, 48, 32, 32, 56), dtype=torch.float32)
-                x1_a_c = torch.randn((1, 250, 64), dtype=torch.float32)
+                # Sample student rollout prompt from large 10K DMD2 prompt pool (prevents Critic overfitting!)
+                sid_roll = dmd2_prompt_ids[rng.randrange(len(dmd2_prompt_ids))]
+                txt_c = torch.load(args.emb_dir / f"{sid_roll}.pt", map_location="cpu", weights_only=True).to(torch.bfloat16)
+                x1_v_c = torch.randn_like(x0_v_c)
+                x1_a_c = torch.randn_like(x0_a_c)
                 has_mid = 0
                 mid_t = 0.5
                 xm_v_c = x0_v_c
                 xm_a_c = x0_a_c
             else:
-                tf = trace_files[rng.randrange(len(trace_files))]
-                pay = torch.load(tf, map_location="cpu", weights_only=True)
-                sid = str(pay["sample_id"])
-                x0_v_c = pay["video_latent"].float()
-                x1_v_c = pay["init_video_noise"].float()
-                x0_a_c = pay["audio_latent"].float()
-                x1_a_c = pay["init_audio_noise"].float()
-                if "mid_video_latent" in pay and "mid_audio_latent" in pay and "mid_t" in pay:
+                txt_c = txt_real_c
+                if "mid_video_latent" in pay_real and "mid_audio_latent" in pay_real and "mid_t" in pay_real:
                     has_mid = 1
-                    mid_t = float(pay["mid_t"])
-                    xm_v_c = pay["mid_video_latent"].float()
-                    xm_a_c = pay["mid_audio_latent"].float()
+                    mid_t = float(pay_real["mid_t"])
+                    xm_v_c = pay_real["mid_video_latent"].float()
+                    xm_a_c = pay_real["mid_audio_latent"].float()
                 else:
                     has_mid = 0
                     mid_t = 0.5
                     xm_v_c = x0_v_c
                     xm_a_c = x0_a_c
-            txt_c = torch.load(args.emb_dir / f"{sid}.pt", map_location="cpu", weights_only=True).to(torch.bfloat16)
-            # Sample shifted flow-matching timestep (50% high-noise [mid_t, 0.98], 50% low-noise [0.02, mid_t))
+
+            # Sample timestep: in warmstart, Atlas Tab. H5 explicit pure-noise (t=1.0) supervision with prob p_t1!
             is_high = 1 if (step % 2 == 0) else 0
-            t_val = rng.uniform(mid_t, 0.98) if is_high else rng.uniform(0.02, max(0.05, mid_t))
-            # For DMD2, alternate exit step between high-noise and low-noise phases so BOTH adapters train!
+            if args.stage == "warmstart" and is_high and args.p_t1 > 0.0 and rng.random() < args.p_t1:
+                t_val = 1.0
+            elif is_high:
+                t_val = rng.uniform(mid_t, 0.98)
+            else:
+                t_val = rng.uniform(0.02, max(0.05, mid_t))
+
+            # For DMD2, sample uniform exit step across 1..rollout_steps covering BOTH high & low phases
             n_roll = max(2, args.rollout_steps)
             high_ks = [k for k in range(n_roll) if (1.0 - k / float(n_roll)) >= 0.5]
             low_ks = [k for k in range(n_roll) if (1.0 - k / float(n_roll)) < 0.5]
@@ -316,7 +376,7 @@ def main() -> None:
                 device=device,
             )
         else:
-            x0_v_c = x1_v_c = x0_a_c = x1_a_c = xm_v_c = xm_a_c = txt_c = None
+            x0_v_c = x1_v_c = x0_a_c = x1_a_c = xm_v_c = xm_a_c = txt_c = txt_real_c = None
             meta_t = torch.zeros(5, dtype=torch.float64, device=device)
 
         dist.broadcast(meta_t, src=0)
@@ -333,8 +393,9 @@ def main() -> None:
         xm_v = _broadcast_tensor(xm_v_c, device, torch.float32) if has_mid else x0_v
         xm_a = _broadcast_tensor(xm_a_c, device, torch.float32) if has_mid else x0_a
         txt_emb = _broadcast_tensor(txt_c, device, torch.bfloat16)
+        txt_real_emb = _broadcast_tensor(txt_real_c, device, torch.bfloat16) if use_critic_gan else txt_emb
 
-        cur_lr = _cosine_lr(step, args.steps, args.lr)
+        cur_lr = args.lr if args.stage == "dmd2" else _cosine_lr(step, args.steps, args.lr)
         opt = opt_high if mode == "student_high" else opt_low
         for pg in opt.param_groups:
             pg["lr"] = cur_lr
@@ -412,51 +473,140 @@ def main() -> None:
             xe_v = (1.0 - t_eval) * x0h_det_v + t_eval * eps_v
             xe_a = (1.0 - t_eval) * x0h_det_a + t_eval * eps_a
 
-            # Critic update (freed before Student backward -> peak VRAM stays ~62 GB!)
+            # Critic update EVERY step (Atlas App. B.5: 5:1 Critic:Student cadence + Critic GAN head!)
+            # Uses sequential fake/real micro-pass grad accumulation so peak VRAM stays <= 65 GB!
             ctrl.set_trainable_modes(["critic"])
             ctrl.set_mode("critic")
             opt_critic.zero_grad(set_to_none=True)
+            if gan_head is not None and opt_gan is not None:
+                gan_head.requires_grad_(True)
+                opt_gan.zero_grad(set_to_none=True)
+
             inp_c = _build_b1_input(data_proxy, xe_v, xe_a, txt_emb, t_eval, device)
-            vc_v, vc_a = data_proxy.process_output(model(*inp_c))
-            c_loss, c_info = flow_ode_warmstart_loss(
-                vc_v, vc_a, x0h_det_v, eps_v, x0h_det_a, eps_a, lambda_audio=args.lambda_audio
-            )
-            c_loss.backward()
-            _sync_grads("critic")
+            if gan_head is not None:
+                with gan_head.capture():
+                    vc_v, vc_a = data_proxy.process_output(model(*inp_c))
+                logit_fake_c = gan_head.compute_logit()
+                c_denoise_loss, c_info = flow_ode_warmstart_loss(
+                    vc_v, vc_a, x0h_det_v, eps_v, x0h_det_a, eps_a, lambda_audio=args.lambda_audio
+                )
+                l_disc_fake = gan_disc_loss_fake(logit_fake_c)
+                (c_denoise_loss + float(args.lambda_disc) * l_disc_fake).backward()
+                c_info["disc_loss_fake"] = round(float(l_disc_fake.detach().item()), 6)
+                c_info["logit_fake"] = round(float(logit_fake_c.detach().item()), 5)
+
+                # Micro-pass 2 (real W1-T4 Teacher trace at matched noise level t_eval) -> frees fake graph first!
+                eps_rv = _broadcast_tensor(torch.randn_like(x0_v) if rank == 0 else None, device, torch.float32)
+                eps_ra = _broadcast_tensor(torch.randn_like(x0_a) if rank == 0 else None, device, torch.float32)
+                xe_rv = (1.0 - t_eval) * x0_v + t_eval * eps_rv
+                xe_ra = (1.0 - t_eval) * x0_a + t_eval * eps_ra
+                inp_cr = _build_b1_input(data_proxy, xe_rv, xe_ra, txt_real_emb, t_eval, device)
+                with gan_head.capture():
+                    _ = model(*inp_cr)
+                logit_real_c = gan_head.compute_logit()
+                l_disc_real = gan_disc_loss_real(logit_real_c)
+                (float(args.lambda_disc) * l_disc_real).backward()
+                c_info["disc_loss_real"] = round(float(l_disc_real.detach().item()), 6)
+                c_info["logit_real"] = round(float(logit_real_c.detach().item()), 5)
+            else:
+                vc_v, vc_a = data_proxy.process_output(model(*inp_c))
+                c_loss, c_info = flow_ode_warmstart_loss(
+                    vc_v, vc_a, x0h_det_v, eps_v, x0h_det_a, eps_a, lambda_audio=args.lambda_audio
+                )
+                c_loss.backward()
+
+            critic_gnorm = _sync_grads("critic", extra_params=list(gan_head.parameters()) if gan_head is not None else None)
             torch.nn.utils.clip_grad_norm_(ctrl.adapter_parameters("critic"), 1.0)
+            if gan_head is not None:
+                torch.nn.utils.clip_grad_norm_(gan_head.parameters(), 1.0)
             opt_critic.step()
             opt_critic.zero_grad(set_to_none=True)
+            if opt_gan is not None:
+                opt_gan.step()
+                opt_gan.zero_grad(set_to_none=True)
 
-            # Real Teacher (mode="off", CFG=5/7) vs Fake Critic (pair each build_b1_input with process_output!)
-            with torch.no_grad():
-                ctrl.set_mode("off")
-                inp_rc = _build_b1_input(data_proxy, xe_v, xe_a, txt_emb, t_eval, device)
-                vrc_v, vrc_a = data_proxy.process_output(model(*inp_rc))
-                ctrl.set_mode("critic")
-                v_fake_v, v_fake_a = data_proxy.process_output(model(*inp_rc))
+            # Student update only every `critic_steps_per_student` steps (Atlas App. B.5: 5:1 cadence!)
+            do_student = ((step + 1) % max(1, args.critic_steps_per_student) == 0) or (step == args.steps - 1)
+            if do_student:
+                # Real Teacher (mode="off", CFG=5/7) vs Fake Critic (pair each build_b1_input with process_output!)
+                with torch.no_grad():
+                    ctrl.set_mode("off")
+                    inp_rc = _build_b1_input(data_proxy, xe_v, xe_a, txt_emb, t_eval, device)
+                    vrc_v, vrc_a = data_proxy.process_output(model(*inp_rc))
+                    ctrl.set_mode("critic")
+                    v_fake_v, v_fake_a = data_proxy.process_output(model(*inp_rc))
 
-                ctrl.set_mode("off")
-                inp_ru = _build_b1_input(data_proxy, xe_v, xe_a, null_emb, t_eval, device)
-                vru_v, vru_a = data_proxy.process_output(model(*inp_ru))
-                v_real_v = vru_v + 5.0 * (vrc_v - vru_v)
-                v_real_a = vru_a + 7.0 * (vrc_a - vru_a)
+                    ctrl.set_mode("off")
+                    inp_ru = _build_b1_input(data_proxy, xe_v, xe_a, null_emb, t_eval, device)
+                    vru_v, vru_a = data_proxy.process_output(model(*inp_ru))
+                    v_real_v = vru_v + 5.0 * (vrc_v - vru_v)
+                    v_real_a = vru_a + 7.0 * (vrc_a - vru_a)
 
-            # Student grad pass + DMD2 update
-            ctrl.set_trainable_modes([mode_last])
-            ctrl.set_mode(mode_last)
-            opt_last.zero_grad(set_to_none=True)
-            inp_l = _build_b1_input(data_proxy, zv, za, txt_emb, t_last, device)
-            vl_v, vl_a = data_proxy.process_output(model(*inp_l))
-            x0h_v = zv - t_last * vl_v.float()
-            x0h_a = za - t_last * vl_a.float()
-            d_loss, d_info = dmd2_surrogate_loss(
-                x0h_v, x0h_a, v_real_v, v_fake_v, v_real_a, v_fake_a, lambda_audio=args.lambda_audio
-            )
-            d_loss.backward()
-            gnorm = _sync_grads(mode_last)
-            torch.nn.utils.clip_grad_norm_(ctrl.adapter_parameters(mode_last), 1.0)
-            opt_last.step()
-            rec = {"step": step, "mode": mode_last, "t_eval": round(t_eval, 3), "gnorm": round(gnorm, 4), **c_info, **d_info}
+                # Exact chain-rule adversarial VJP through frozen Critic+GAN head (zero Student/Critic graph overlap!)
+                grad_adv_v = grad_adv_a = None
+                gen_adv_loss_val = 0.0
+                if gan_head is not None and args.lambda_adv > 0.0:
+                    ctrl.set_trainable_modes([])
+                    ctrl.set_mode("critic")
+                    gan_head.requires_grad_(False)
+                    x0h_v_in = x0h_det_v.detach().clone().requires_grad_(True)
+                    x0h_a_in = x0h_det_a.detach().clone().requires_grad_(True)
+                    xe_vg = (1.0 - t_eval) * x0h_v_in + t_eval * eps_v
+                    xe_ag = (1.0 - t_eval) * x0h_a_in + t_eval * eps_a
+                    inp_adv = _build_b1_input(data_proxy, xe_vg, xe_ag, txt_emb, t_eval, device)
+                    with gan_head.capture():
+                        _ = model(*inp_adv)
+                    l_adv_g = gan_gen_loss(gan_head.compute_logit())
+                    gen_adv_loss_val = round(float(l_adv_g.detach().item()), 6)
+                    grad_adv_v, grad_adv_a = torch.autograd.grad(l_adv_g, (x0h_v_in, x0h_a_in))
+
+                # Student grad pass + combined L_DMD2 + lambda_adv * L_adv update
+                ctrl.set_trainable_modes([mode_last])
+                ctrl.set_mode(mode_last)
+                opt_last.zero_grad(set_to_none=True)
+                inp_l = _build_b1_input(data_proxy, zv, za, txt_emb, t_last, device)
+                vl_v, vl_a = data_proxy.process_output(model(*inp_l))
+                x0h_v = zv - t_last * vl_v.float()
+                x0h_a = za - t_last * vl_a.float()
+                d_loss, d_info = dmd2_with_adv_surrogate_loss(
+                    x0h_v,
+                    x0h_a,
+                    v_real_v,
+                    v_fake_v,
+                    v_real_a,
+                    v_fake_a,
+                    grad_adv_video=grad_adv_v,
+                    grad_adv_audio=grad_adv_a,
+                    lambda_audio=args.lambda_audio,
+                    lambda_adv=args.lambda_adv,
+                )
+                d_loss.backward()
+                gnorm = _sync_grads(mode_last)
+                torch.nn.utils.clip_grad_norm_(ctrl.adapter_parameters(mode_last), 1.0)
+                opt_last.step()
+                if gan_head is not None:
+                    d_info["gen_adv_loss"] = gen_adv_loss_val
+                rec = {
+                    "step": step,
+                    "student_updated": True,
+                    "mode": mode_last,
+                    "k_exit": k_exit,
+                    "t_eval": round(t_eval, 3),
+                    "critic_gnorm": round(critic_gnorm, 4),
+                    "gnorm": round(gnorm, 4),
+                    **c_info,
+                    **d_info,
+                }
+            else:
+                rec = {
+                    "step": step,
+                    "student_updated": False,
+                    "mode": "critic_only",
+                    "k_exit": k_exit,
+                    "t_eval": round(t_eval, 3),
+                    "critic_gnorm": round(critic_gnorm, 4),
+                    **c_info,
+                }
 
         _sync()
         rec["step_s"] = round(time.perf_counter() - ts0, 3)
@@ -466,7 +616,10 @@ def main() -> None:
                 print(f"[f1-train][{args.stage} {step + 1}/{args.steps}] {rec}", flush=True)
             if (step + 1) % args.save_every == 0 or step == args.steps - 1:
                 ckpt_path = args.save_dir / f"adapters_{args.stage}_step{step + 1:05d}.pt"
-                torch.save(ctrl.state_dict_adapters(), ckpt_path)
+                save_sd = ctrl.state_dict_adapters()
+                if gan_head is not None:
+                    save_sd["__f1_gan_head__"] = {k: v.detach().cpu() for k, v in gan_head.state_dict().items()}
+                torch.save(save_sd, ckpt_path)
                 (args.save_dir / f"train_log_{args.stage}.json").write_text(
                     json.dumps(metrics_log, indent=2) + "\n", encoding="utf-8"
                 )
