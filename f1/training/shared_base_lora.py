@@ -1270,15 +1270,20 @@ class CriticMultiLayerGANHead(nn.Module):
         self._capturing = False
         self._captured: dict[int, tuple[torch.Tensor, torch.Tensor]] = {}
         self._handles: list[Any] = []
-        self._block_ref: Optional[nn.Module] = None
+        # IMPORTANT: Keep block inside a plain list (NOT an nn.Module attribute!) so PyTorch
+        # never registers the 114B TransformerBlock as a submodule of CriticMultiLayerGANHead!
+        self._block_ref_holder: list[nn.Module] = []
         if block is not None and getattr(block, "_f1_eager_wrapped", False):
             # Attach directly to post-checkpoint layer tap so activation checkpointing
             # never strips grad_fn or double-fires hooks during backward recomputation!
             block._f1_layer_tap = self._on_layer_tap
-            self._block_ref = block
+            self._block_ref_holder.append(block)
         else:
             for idx in self.layer_indices:
                 self._handles.append(layers[idx].register_forward_hook(self._make_hook(idx)))
+        assert sum(p.numel() for p in self.parameters()) == in_dim + 1, (
+            f"CriticMultiLayerGANHead leaked non-head parameters: {sum(p.numel() for p in self.parameters())}"
+        )
 
     def _on_layer_tap(self, layer_idx: int, output: Any, modality_dispatcher: Any = None) -> None:
         if not self._capturing or layer_idx not in self.layer_indices:
@@ -1336,14 +1341,14 @@ class CriticMultiLayerGANHead(nn.Module):
         def __enter__(self) -> "CriticMultiLayerGANHead":
             self.head._captured.clear()
             self.head._capturing = True
-            if self.early_exit and self.head._block_ref is not None:
-                self.head._block_ref._f1_stop_after_layer = max(self.head.layer_indices)
+            if self.early_exit and self.head._block_ref_holder:
+                self.head._block_ref_holder[0]._f1_stop_after_layer = max(self.head.layer_indices)
             return self.head
 
         def __exit__(self, exc_type, exc, tb) -> None:
             self.head._capturing = False
-            if self.head._block_ref is not None and hasattr(self.head._block_ref, "_f1_stop_after_layer"):
-                self.head._block_ref._f1_stop_after_layer = None
+            if self.head._block_ref_holder and hasattr(self.head._block_ref_holder[0], "_f1_stop_after_layer"):
+                self.head._block_ref_holder[0]._f1_stop_after_layer = None
 
     def capture(self, early_exit: bool = False) -> "_CaptureCtx":
         return self._CaptureCtx(self, early_exit=early_exit)
@@ -1361,9 +1366,11 @@ class CriticMultiLayerGANHead(nn.Module):
         return self.proj(feat).squeeze(-1)
 
     def remove_hooks(self) -> None:
-        if self._block_ref is not None and getattr(self._block_ref, "_f1_layer_tap", None) == self._on_layer_tap:
-            self._block_ref._f1_layer_tap = None
-            self._block_ref = None
+        if self._block_ref_holder:
+            blk = self._block_ref_holder[0]
+            if getattr(blk, "_f1_layer_tap", None) == self._on_layer_tap:
+                blk._f1_layer_tap = None
+            self._block_ref_holder.clear()
         for h in self._handles:
             h.remove()
         self._handles.clear()
