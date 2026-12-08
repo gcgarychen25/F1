@@ -191,6 +191,17 @@
   - Verified live resume-skip on seeded `train_00000` & `train_00001`, warm Base latency **`278.22 s/trace`** (`277.38–279.24 s`, `51.2 GB` VRAM, `0.618` A100-hrs/trace), warm Refiner `(1,1,1)` latent-only latency **`82.55 s`** (`80.42–84.16 s`, `vae=0.00 s, mux=0.00 s`), async flush **`0.02 s`**, and **100% latent health pass** (`video_temporal_std = 0.263–0.933`, all 4 Speech prompts `audio_rms = 1.20–1.28`).
   - Upgraded `f1/training/train_base_distill.py` with exact piecewise `mid_t` Phased ODE supervision, `--sparse-curriculum-start 0.7` Dense→`AP79` switching, stochastic high+low DMD2 exit-step sampling, and `--prompts-json f1_train10k.json` online DMD2 support; queued 12-step live verification `f1-t6-real16` (`Job 62895288`, currently waiting on Perlmutter cluster-wide `hbm80g` node reboot/drain).
 
+## 2026-12-08 — Plan Recalibration & Distillation Upgrade from World Labs Atlas Technical Report
+
+- Paused pending `62895288` (`0` active/pending `f1-*` jobs) during Perlmutter's `hbm80g` reboot to audit World Labs' newly released Atlas technical report (`App. B.1, B.5, C, G.2`) against our bidirectional `114B` `MAGI-2-preview` A100 stack.
+- **Adopted 5 High-Transfer Atlas Upgrades in `docs/F1_MASTER_PLAN.md`, `f1/training/shared_base_lora.py`, and `f1/training/train_base_distill.py`:**
+  1. **Zero-VRAM Multi-Layer Video+Audio Critic GAN Head (`CriticMultiLayerGANHead`):** Hooks Critic intermediate layers `(14, 22, 30)`, mean-pools video and audio tokens separately (via `ModalityDispatcher` + differentiable `CP=8` `all_reduce`), applies parameter-free LayerNorm, and projects via a zero-init linear layer (`L_G = L_DMD + 0.003 L_adv` via exact chain-rule VJP so Student and Critic autograd graphs never overlap in VRAM; Critic `+ 0.01 L_disc` via sequential fake/real gradient accumulation).
+  2. **Atlas DMD2 Optimization Recipe:** `3:1`–`5:1` Critic-to-Student cadence (`--critic-steps-per-student 5`), `Adam(β1=0, β2=0.999)`, asymmetric LRs (`critic_lr < student_lr`), and no Student EMA.
+  3. **Explicit Pure-Noise (`t = 1.0`) Supervision:** Sample exact `t = 1.0` with `p = 0.15` (`--p-t1 0.15`) in `W1-T6` ODE warm-start (fixing prior `[mid_t, 0.98]` cap; Atlas Tab. H5 proved `-13.6%` `t=1` loss).
+  4. **Right-Sized `W1-T4` (`400` traces + `120` Refiner pairs) & `W1-T6` (`600` steps):** Bidirectional→bidirectional distillation needs far fewer offline ODE pairs once online DMD2+GAN runs on `f1_train10k.json` (`10,000` prompts).
+  5. **Direct `1`-Step `CFG=1` `(1,1,1)` Refiner (`W1-T7`):** Matches Atlas Tab. G5's 1-step deterministic modality result → `~8.0 s` Refiner (`~38 s` E2E on `8× A100`), reducing total remaining Tier 2 budget from `515–602` → **`375–450` GPU node-hrs** (`+215–290` node-hr buffer inside `+600` grant).
+- **Explicitly Skipped:** SGF Pass-2 KV-cache replay & hierarchical keyframe rollouts (autoregressive KV-cache specific), 1:1 Global/Local + GQA + shared `adaLN-single` (pretraining from scratch), and Blackwell `B200` MXFP8 / range-FA4 (`sm_100` hardware-locked).
+
 
 
 

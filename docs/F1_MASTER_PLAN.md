@@ -61,11 +61,13 @@ Every 10-second `1080p @ 25fps` synchronized stereo video passes through 4 heter
   - Stage 4 (`TurboVAED`): Bypassed `@magi_compile` (`440 s` cold JIT + `6.5×` slower kernel) + bit-exact 4/8-GPU temporal chunk decode across 9 independent windows → **`583.97 s cold / 144 s active → 4.57 s (8-GPU) / 7.01 s (4-GPU)`** (**`max_uint8_diff = 0`** across all `1.56B` RGB bytes).
 - **Pillar 1 — Shared-Base Dual-LoRA Phased Flow & `CFG=1` Distillation (Base `582.9 s → ~12–18 s`; Refiner `105.3 s → ~8–15 s`):**
   - Hold **1 frozen 114B MoE Base** in VRAM (`3×` training memory savings): `adapter = OFF` (Real Teacher), `LoRA_high` ($t \in [0.5, 1.0]$) + `LoRA_low` ($t \in [0.0, 0.5]$) (`r = 128–256` on Attention + MoE FFN + Dual Time-Embedders + Router Gates), and `LoRA_critic` (`r = 128`).
-  - **Stage A (`W1-T6`, Offline Warm-Start on `W1-T4` traces):**
-    $$\mathcal{L}_{\text{warm}} = \mathbb{E}_{t, x_1, c}\Big[\|\hat{x}_0^{\text{student}}(x_t, t, c) - x_0^{\text{teacher, CFG}}\|_2^2 + \lambda_{\text{aud}}\|\hat{x}_{0,\text{aud}}^{\text{student}} - x_{0,\text{aud}}^{\text{teacher, CFG}}\|_2^2\Big]$$
-  - **Stage B (`W2-T1`, Online Prompt-Only Sparse-Aware Phased-DMD2 + AV-Sync):**
-    $$\nabla_\phi \mathcal{L}_{\text{DMD2}} = \mathbb{E}_{t, \hat{x}_0}\Big[\big(s_{\text{fake}}(\hat{x}_t, t, c) - s_{\text{real}}^{\text{CFG}}(\hat{x}_t, t, c)\big)\frac{\partial \hat{x}_0}{\partial \phi}\Big] + \lambda_{\text{cons}}\mathcal{L}_{\text{cons}} + \lambda_{\text{av}}\mathcal{L}_{\text{AV-sync}}$$
-  - **1080p Refiner (`W1-T7`, video-only, `cp=8`):** Distill `5×2 → 1–2×1` passes using real 1080p VAE latents + `W1-T4` Base latents, co-trained with tighter 3D block-grid windows.
+  - **Stage A (`W1-T6`, Lean Offline Warm-Start on `400` `W1-T4` traces):**
+    $$\mathcal{L}_{\text{warm}} = \mathbb{E}_{t, x_1, c}\Big[\|\hat{v}_{\text{student}}(x_t, t, c) - v_{\text{teacher, mid}}\|_2^2 + \lambda_{\text{aud}}\|\hat{v}_{\text{aud}}^{\text{student}} - v_{\text{aud}}^{\text{teacher, mid}}\|_2^2\Big]$$
+    with exact Teacher ODE midpoint supervision (`mid_t ≈ 0.488`), **Atlas-style explicit pure-noise supervision (`p(t=1.0) = 0.15`)**, and a `70%` Dense → `30%` `sparse_ap_79pct` curriculum (`600` steps).
+  - **Stage B (`W2-T1`, Atlas-Upgraded Online Sparse-Aware Phased-DMD2 + Zero-VRAM Critic GAN Head):**
+    $$\mathcal{L}_G = \mathcal{L}_{\text{DMD2}} + \lambda_{\text{adv}}\mathcal{L}_{\text{adv}}, \quad \mathcal{L}_{\text{Critic}} = \mathcal{L}_{\text{denoise}} + 0.01\,\mathcal{L}_{\text{disc}} \quad (\lambda_{\text{adv}} = 0.003)$$
+    Drawing prompts online from **`10,000` disjoint curated prompts (`f1_train10k.json`)**, using a **zero-backbone-overhead multi-layer Video+Audio GAN head** attached to Critic layers `(14, 22, 30)` (mean-pooled video & audio tokens + parameter-free LayerNorm + zero-init linear logit) comparing `400` real `W1-T4` Teacher latents against Student 8-step consistency-jump rollouts, trained with **`3:1`–`5:1` Critic:Student cadence, `Adam(β1=0, β2=0.999)`, asymmetric LRs (`critic_lr < student_lr`), and no Student EMA** (World Labs Atlas App. B.5).
+  - **1080p Refiner (`W1-T7`, video-only, `cp=8`):** Direct **`1`-step `CFG=1`** distillation (`5×2 → 1×1`, `~8.0 s` Refiner, motivated by Atlas Table G5's 1-step tightly-conditioned modality finding) on `120` `(base_x0, refiner_x0)` pairs with locked `(1,1,1)` 3D block-grid window.
 - **Pillar 2 — Co-Trained Modality-Aware 3D Sparse Attention (`sm_80` `flex_attention` `BlockMask`):**
   - **Base DiT:** `75%–80%` Radial/Sliding-Tile visual sparsity + **100% dense audio (`250` tok), Audio↔Video cross-attention, and Frame-0 sinks**, co-trained in `W2-T1`.
   - **1080p Refiner:** Tighter 3D block window radii on `514,080` video tokens, co-trained in `W1-T7`.
@@ -85,13 +87,13 @@ flowchart LR
     T05 --> T5["W1-T5 (DONE)<br/>AP79 vs Naive79 + rad111<br/>(284.9s = 2.41x Fair)"]
     T05 --> T6s["W1-T6 Smoke (DONE)<br/>114B LoRA + DMD2 Verified<br/>(25.4s ODE / 70.1s DMD2)"]
     T6s --> T5b["W1-T5b (DONE — Job 62884888)<br/>Chunked torch._grouped_mm MoE Bwd<br/>(17.9s ODE 1.42x | 56.1s DMD2 1.25x)"]
-    T4a --> T4["W1-T4: Clean 50-Step Traces<br/>(800-1,000 traces ~500-620 hrs)"]
-    T5b --> T6["W1-T6: Base ODE Warm-Start<br/>(70% Dense -> 30% AP79 ~190-210 hrs)"]
+    T4a --> T4["W1-T4 (PILOT16 DONE): Clean 50-Step Traces<br/>(400 Base + 120 Refiner ~270 hrs)"]
+    T5b --> T6["W1-T6: Lean Base ODE Warm-Start<br/>(600 steps, p(t=1)=0.15, AP79 curric ~97 hrs)"]
     T4 --> T6
-    T4 --> T7["W1-T7: Refiner 1-2 Step (cp=8)<br/>(Locked (1,1,1) ~130-170 hrs)"]
+    T4 --> T7["W1-T7: Direct 1-Step Refiner (cp=8)<br/>(Locked (1,1,1) ~110-140 hrs)"]
     T6 --> T8["W1-T8: Week-1 Eval Gate<br/>(~15 A100-hrs)"]
     T7 --> T8
-    T5 --> W2T1["W2-T1: Phased-DMD2 (2-Arm)<br/>(8-step Dense vs AP79 ~980-1,090 hrs)"]
+    T5 --> W2T1["W2-T1: Atlas Phased-DMD2 + Critic GAN (2-Arm)<br/>(8-step Dense vs AP79, 5:1, 10K prompts ~760-960 hrs)"]
     T8 --> W2T1
     T8 --> W2T2["W2-T2: Single-Node 4xA100 + Graph<br/>(~20 A100-hrs)"]
     T8 --> W2T3["W2-T3: Visual-MoE Quant Audit<br/>(~30 A100-hrs)"]
@@ -101,15 +103,15 @@ flowchart LR
     W2T4 --> W2T5["W2-T5: Final 6-Row 100-Prompt Eval<br/>(+84 Fair Ref ~210 A100-hrs)"]
 ```
 
-### Recommended Calibrated Execution Table (Post-Week-1 Empirical Recalibration — Fits `+600` Node-Hr Grant)
+### Recommended Calibrated Execution Table (Atlas-Upgraded Empirical Recalibration — Fits `+600` Node-Hr Grant with `215–290` Node-Hrs Headroom)
 
 > [!IMPORTANT]
-> **5 Plan Updates Locked from Overnight Empirical Data (`2026-12-08`):**
-> 1. **`W1-T5b` (`torch._grouped_mm` MoE Backward) COMPLETE & LIVE-VERIFIED (`Job 62884888`):** Replaced the 512-expert Python loop in `_DifferentiableMHMoEFwd.backward` with chunked (`CHUNK_E=64`, `<2.9 GB` temp VRAM) CUTLASS `torch._grouped_mm`. Live 8-GPU 114B training cut warm backward **`21.81 s → 14.23–14.31 s` (`1.53×`)**, warm ODE step **`25.43 s → 17.91 s` (`1.42×`, `65.22 GB` VRAM)**, and full 3-model Phased-DMD2 step **`70.15 s → 56.05 s` (`1.25×`, `73.58 GB` VRAM)** with exact loss parity (`ode_loss_drop_ratio = 0.2405` vs `0.2404`), saving **`~295` A100-hrs (`~74` node-hrs)** on Tier 2 (`~510+` A100-hrs on Tier 1) for only `~2` A100-hrs spent! Remaining backward (`~14.3 s`) is now cleanly balanced across activation-checkpointed Attention+mHC recompute, 36×2 EP/CP collectives, and 8-chunk `grouped_mm`+FP32 `SWIGLU7`.
-> 2. **Lock `W1-T4` to Clean `50`-Step `FlowUniPC` (`cfg_drop_t=350`, `teacache=0.0`, `--skip-refiner --save-latents`):** `W1-T4a` verified `50`-step parity (`0.62` A100-hrs/trace, `2×` cheaper than `100`-step), while `N=16` `W1-T3` showed `cfg_drop_t=750` + TeaCache raised VABench-8 DeSync (`0.562 s → 0.925 s`) on sound-effect prompts — never use TeaCache or `cfg_drop_t=750` on Teacher training targets.
-> 3. **Move `sparse_ap_79pct` Co-Training Curriculum into `W1-T6` & Drop `85%` Sparsity:** Zero-shot `f1_ap79` won on speed (`193.4 s` Base = `2.97×`), all-16 DeSync (`0.681 s`), SyncNet2 `LSE-D` (`6.542`), and CLIP-T2V (`0.2721`), but dropped `-0.048` DINO zero-shot (while `84.8%` hit an `-8.0`-frame lip-sync cliff). Lock `78.8%` (`rt=3, rh=1, rw=2, full_same_t_tile=True`) and run a **`70%` Dense → `30%` `sparse_ap_79pct`** curriculum inside cheap `W1-T6` ODE warm-start so DINO recovers before expensive `W2-T1` Phased-DMD2.
-> 4. **Lock Refiner `(1,1,1)` Window Directly into `W1-T7`:** `W1-T5` proved `(1,1,1)` is already near-lossless zero-shot (`33.98 dB` PSNR, `0.0268` LPIPS, `104.8 s → 80.3 s`). Locking `(1,1,1)` from step 0 cuts `W1-T7` training time by `1.30×` (`~25 s/step`) and projects **`~8.0 s`** 1-step Refiner inference (`~38 s` E2E on `8× A100`).
-> 5. **Focus `W2-T1` to 2 Decisive Arms First (`8`-Step Dense vs `8`-Step `sparse_ap_79pct`):** Gate `6`-step DMD2 only if `8`-step passes strict parity with spare budget, bringing total empirically calibrated remaining cost to **`~2,060–2,410` A100-hrs (`515–602` GPU node-hrs)** — fitting cleanly inside the **`72.3 + 600 = 672.3` node-hr** post-grant balance with `70–157` node-hrs buffer.
+> **5 Atlas-Upgraded Plan Updates Locked (`2026-12-08`, incorporating Overnight Data + World Labs Atlas Report App. B.1/B.5/C/G.2):**
+> 1. **`W1-T5b` (`torch._grouped_mm` MoE Backward) COMPLETE & LIVE-VERIFIED (`Job 62884888`):** Chunked (`CHUNK_E=64`, `<2.9 GB` temp VRAM) CUTLASS `torch._grouped_mm` cut warm backward **`21.81 s → 14.27 s` (`1.53×`)**, ODE step **`25.43 s → 17.91 s` (`1.42×`, `65.22 GB`)**, and full 3-model DMD2 **`70.15 s → 56.05 s` (`1.25×`, `73.58 GB`)** with exact loss parity (`0.2405` vs `0.2404`).
+> 2. **Atlas-Guided Right-Sizing of `W1-T4` (`400` Traces + `120` Refiner Pairs) & `W1-T6` (`600` Steps + `p(t=1.0)=0.15`):** Because F1 distills **bidirectional → bidirectional** (zero causal-attention shock, unlike CausVid/Self-Forcing), Atlas App. B.5 shows massive offline ODE trace generation is unnecessary once online DMD2+GAN runs on diverse prompts. Shrinking `W1-T4` (`800–1,000 → 400` curated disjoint traces + `120` Refiner `(1,1,1)` pairs, `16/400` already banked in `Job 62891475`) and `W1-T6` (`1,200 → 600` steps with exact `mid_t=0.488`, **`p(t=1.0)=0.15`** pure-noise supervision from Atlas Tab. H5, and `70%→30%` `AP79` curriculum) **saves `~110` GPU node-hrs** while supplying clean real Teacher latents for our Critic GAN head and `W1-T7` Refiner.
+> 3. **Atlas Zero-VRAM Multi-Layer Video+Audio Critic GAN Head + `5:1` / `Adam(β1=0)` Recipe in `W2-T1`:** Hook Critic layers `(14, 22, 30)`, mean-pool video & audio tokens separately with parameter-free LayerNorm + zero-init linear logit (`λ_adv=0.003` on Student via exact chain-rule VJP so Student & Critic graphs never overlap in VRAM; `+0.01 L_disc` on Critic via gradient accumulation over fake/real micro-passes). Pair with **`3:1`–`5:1` Critic:Student cadence, `Adam(β1=0, β2=0.999)`, asymmetric LRs (`critic_lr < student_lr`), no Student EMA**, uniform `1..8` consistency-jump exit sampling, and all **`10,000` online prompts (`f1_train10k.json`)**.
+> 4. **Lock Direct `1`-Step `CFG=1` `(1,1,1)` Refiner in `W1-T7`:** Motivated by both `W1-T5` (`(1,1,1)` = `33.98 dB` PSNR zero-shot) and Atlas Tab. G5 (1-step beats 4/10 steps on tightly conditioned modalities), target `1`-step Refiner directly (`~8.0 s` Refiner → `~38 s` E2E on `8× A100`).
+> 5. **Lean `375–450` Node-Hr Remaining Budget (`~1,500–1,800` A100-hrs):** Cuts `~140–150` node-hrs from our pre-Atlas estimate, leaving **`~215–290` node-hrs** of comfortable buffer inside the post-grant `665.2` node-hr balance!
 
 | Stage / Task | Scope (Empirically Calibrated) | Parallelism | Target GPUs | Est. Wall | Calibrated `A100-hrs` | Status |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: |
@@ -121,11 +123,11 @@ flowchart LR
 | **W1-T5** | Audio-Preserving vs Naive 3D Sparse Attention (`69%/79%/85%`) + Refiner `(1,1,1)` sweep: `probe4` (`62853812, 62861643`) + **full `f1_eval16` AP79 vs Naive79 (`62874259, 62878884, 62879376, 62882359`, `284.9 s` E2E = `2.41×` vs Fair, best DeSync `0.681 s`!)** | Sequential | 8 (2n) | 3.0 hrs | **`~24`** *(actual)* | **DONE** |
 | **W1-T6 Smoke** | **GATE PASSED:** Live 8-GPU 114B Shared-Base Multi-LoRA (`r=128`, `376` modules, `4.13 GB` all 3 banks) ODE Warm-Start (`-76.0%` loss in 5 steps, `25.43 s/step`, `62.26 GB`) + full 3-model Phased-DMD2 (`70.15 s/step`, `70.68 GB`) (`Job 62853449`) | Sequential | 8 (2n) | 0.11 hr | **`~0.9`** *(actual)* | **DONE** |
 | **W1-T5b** | **GATE PASSED (`Job 62884888`):** Chunked (`CHUNK_E=64`) CUTLASS `torch._grouped_mm` in `_DifferentiableMHMoEFwd.backward` — warm bwd `21.81 s → 14.27 s` (`1.53×`), ODE `25.43 s → 17.91 s` (`1.42×`, `65.22 GB`), DMD2 `70.15 s → 56.05 s` (`1.25×`, `73.58 GB`), exact loss parity (`0.2405` vs `0.2404`) | Sequential | 8 (2n) | 0.1 hr | **`~2`** *(actual)* | **DONE** |
-| **W1-T4** | Self-generate **`800–1,000` clean `50`-step `FlowUniPC` (`cfg_drop_t=350`, `teacache=0.0`) Teacher traces** from curated disjoint `f1_train1000.json` (`1,000` pre-encoded `Job 62890283`; **`16/16` pilot + `4` Refiner `(1,1,1)` pairs BANKED `Job 62891475`**, `278.2 s/trace` Base + `82.6 s` Refiner latent-only, `16 MB` / `63 MB` per trace, exact `mid_t=0.488`, async Lustre `0.02 s`) | Parallel (16–20 shards) | 128–160 | 3.5–4.5 hrs | **`~500–620`** *(+`~37` for 200 Refiner pairs)* | **PILOT16 DONE** *(scale w/ `+600` grant)* |
-| **W1-T6** | Base `ODE + CFG=1` Phased LoRA Warm-Start (**`70%` Dense → `30%` `sparse_ap_79pct` curriculum**, `1,200` steps, `DP=4 × cp=8`, `BS=4`, measured `18.15 s/step` post-`W1-T5b`) | Seq (after T4) // T7 | 32 (8n) | 6.0 hrs | **`~190–210`** | Pending |
-| **W1-T7** | 1080p Refiner `1–2` step `CFG=1` LoRA Distillation (**locked `(1,1,1)` window**, `cp=8`, `DP=2..4`, `600` steps @ `~25 s/step`) | Parallel w/ T6 | 16–32 (4–8n) | 4.5–9 hrs | **`~130–170`** | Pending |
-| **W1-T8** | Week-1 eval gate (`f1_eval16` + `100`-prompt checkpoint: Warm-Start Base `8×1` + Distilled Refiner `1–2×1`, `~40 s/clip`) | Sequential gate | 16–32 | 0.5 hr | **`~15`** | Pending |
-| **W2-T1** | Focused `2`-Arm Sparse-Aware Phased-DMD2 + AV-Sync (**`8`-step Dense vs `8`-step `sparse_ap_79pct`**, `800` steps/arm, `DP=4 × cp=8`, `BS=4`, `~70–76 s/step` w/ 8-step rollout post-`W1-T5b`; `600` steps/arm = `~740–820` hrs) | Seq (after T8) // T2/T3 | 64 (16n) | 15–17 hrs | **`~980–1,090`** | Pending |
+| **W1-T4** | Self-generate **`400` clean `50`-step `FlowUniPC` (`cfg_drop_t=350`, `B=2`) Teacher traces + `120` Refiner `(1,1,1)` latent pairs** from curated disjoint `f1_train1000.json` (`1,000` pre-encoded `Job 62890283`; **`16/400` pilot + `4` Refiner pairs BANKED `Job 62891475`**, `278.2 s/trace` Base + `82.6 s` Refiner, exact `mid_t=0.488`, async Lustre `0.02 s`) | Parallel (8–16 shards) | 64–128 | 2.5–4.0 hrs | **`~260–275`** *(400 Base + 120 Refiner)* | **PILOT16 DONE** *(scale w/ `+600` grant)* |
+| **W1-T6** | Lean Base `ODE + CFG=1` Phased LoRA Warm-Start (**`600` steps**, exact `mid_t`, **`p(t=1.0)=0.15` pure-noise supervision**, `70%` Dense → `30%` `sparse_ap_79pct`, `DP=4 × cp=8`, `18.15 s/step`) | Seq (after T4) // T7 | 32 (8n) | 3.0 hrs | **`~95–105`** | Pending |
+| **W1-T7** | 1080p Refiner **Direct `1`-step `CFG=1`** LoRA Distillation (**locked `(1,1,1)` window**, `120` pairs, `cp=8`, `DP=2..4`, `500` steps @ `~25 s/step`) | Parallel w/ T6 | 16–32 (4–8n) | 3.5–7 hrs | **`~110–140`** | Pending |
+| **W1-T8** | Week-1 eval gate (`f1_eval16` + `100`-prompt checkpoint: Warm-Start Base `8×1` + Distilled `1`-step Refiner, `~38 s/clip`) | Sequential gate | 16–32 | 0.5 hr | **`~15`** | Pending |
+| **W2-T1** | Focused `2`-Arm **Atlas Phased-DMD2 + Zero-VRAM Critic Video+Audio GAN Head** (**`8`-step Dense vs `8`-step `sparse_ap_79pct`**, `400–500` Student updates @ `3:1`–`5:1` Critic:Student, `Adam(β1=0)`, `10,000` online prompts `f1_train10k.json`, `DP=4 × cp=8`) | Seq (after T8) // T2/T3 | 64 (16n) | 12–15 hrs | **`~760–960`** | Pending |
 | **W2-T2** | 4-Stage async offload + fixed-shape CUDA Graphs on single-node `4× A100-80GB` | Parallel w/ T1 | 4–8 (1–2n) | 2.5 hrs | **`~16–24`** | Pending |
 | **W2-T3** | Visual-MoE `W8A8 INT8` / `W4A16 Marlin` parity audit (`4` configs × `f1_eval16`, `<0.3%` VBench gate) | Parallel w/ T1/T2 | 16 (4n) | 1.5–2 hrs | **`~24–36`** | Pending |
 | **W2-T4** | Single-node `4× A100-80GB` F1 full-stack integration + throughput bench | Sequential merge | 4–16 | 2 hrs | **`~16–24`** | Pending |
@@ -136,13 +138,13 @@ flowchart LR
 ### Compute Budget Tiers & Compute Allocation & Budget Tiers
 
 > [!IMPORTANT]
-> **Compute Budget & Scale Readiness (`2026-12-08 16:04 EST`):** Current user usage is **`179.8 / 245.0` GPU node-hrs** (`65.2` node-hrs free before the requested **`+600` node-hr grant** → **`665.2` GPU node-hrs** post-grant). Using live-measured post-`W1-T5b` throughput (`18.15 s/step` ODE, `56.05 s/step` 1-rollout / `~70–76 s/step` 8-rollout DMD2) + `50`-step `W1-T4` (`278.2 s/trace` verified in `Job 62891475`) + focused `2`-arm `W2-T1`, the **entire remaining F1 roadmap through final 100-prompt evaluation fits cleanly in `515–602` GPU node-hrs (`~2,060–2,410` A100-hrs)** — leaving **`~63–150` node-hrs** of headroom (or `~125–210` node-hrs if `W2-T1` converges by `600` steps/arm) once the `+600` grant lands!
+> **Compute Budget & Scale Readiness (`2026-12-08 16:18 EST`):** Current user usage is **`179.8 / 245.0` GPU node-hrs** (`65.2` node-hrs free before the requested **`+600` node-hr grant** → **`665.2` GPU node-hrs** post-grant). With our Atlas-upgraded recipe (`400` traces + `600`-step `W1-T6` w/ `p(t=1)=0.15` + direct `1`-step `W1-T7` + 2-arm `W2-T1` w/ Critic GAN head & `3:1`–`5:1` cadence across `10K` prompts), the **entire remaining F1 roadmap through final 100-prompt evaluation fits cleanly in `375–450` GPU node-hrs (`~1,500–1,800` A100-hrs)** — leaving **`~215–290` node-hrs** of comfortable buffer once the `+600` grant lands!
 
-| Budget Tier | `W1-T4` Trace Plan | `W2-T1` DMD2 Sweep | Remaining `A100-hrs` | **Remaining Node-Hrs (`÷4`)** | Fits `+600` Grant? |
+| Budget Tier | `W1-T4` Trace Plan | `W2-T1` DMD2 + Critic GAN Sweep | Remaining `A100-hrs` | **Remaining Node-Hrs (`÷4`)** | Fits `+600` Grant? |
 | :--- | :--- | :--- | :---: | :---: | :---: |
-| **Tier 1 — Maximum** | `1,500` traces @ `50`-step (`~930` hrs) | `4` runs (`6` vs `8` × Dense/AP79, `~2,000` hrs) | `~3,500–3,800` | `~875–950` node-hrs | Needs `+900` |
-| **Tier 2 — Recommended *(Post-`W1-T5b` Live Calibrated)*** | `800–1,000` traces @ `50`-step (`~500–620` hrs) | `2` runs (`8`-step Dense vs `sparse_ap_79pct`, `~980–1,090` hrs) | **`~2,060–2,410`** | **`~515–602` node-hrs** | **YES (+70–157 buf)** |
-| **Tier 3 — Ultra-Lean *(Backup / Fast Convergence)*** | `400–500` traces @ `50`-step (`~250–310` hrs) + `50`-prompt final | `2` runs × `500` steps (`~620` hrs) | **`~1,300–1,500`** | **`~325–375` node-hrs** | **YES (+300 buf)** |
+| **Tier 1 — Maximum** | `1,000` traces + `200` Refiner (`~655` hrs) | `4` runs (`6` vs `8` × Dense/AP79, `~1,600` hrs) | `~2,750–3,100` | `~690–775` node-hrs | Slight stretch |
+| **Tier 2 — Recommended *(Atlas-Upgraded Plan Above)*** | `400` traces + `120` Refiner (`~270` hrs) | `2` runs (`8`-step Dense vs `AP79`, `400–500` Student updates, `~760–960` hrs) | **`~1,500–1,800`** | **`~375–450` node-hrs** | **YES (+215–290 buf)** |
+| **Tier 3 — Ultra-Lean *(Backup)*** | `200` traces + `60` Refiner (`~135` hrs) + `50`-prompt final | `2` runs × `300` Student updates (`~550` hrs) | **`~1,000–1,180`** | **`~250–295` node-hrs** | **YES (+370 buf)** |
 
 ---
 
