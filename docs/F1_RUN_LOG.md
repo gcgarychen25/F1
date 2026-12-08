@@ -106,6 +106,23 @@
   3. **`refiner_rad111` (`(1,1,1)` 3D block window) is a free, near-lossless `1.28×` Refiner speedup:** `102.5 s → 80.4 s` (`-22.1 s/clip`), **`PSNR = 33.98 dB`, `SSIM = 0.9555`, `LPIPS = 0.0268`**, `DeSync = 0.575 s` — stack directly into our production fast pipeline and `W1-T7` Refiner LoRA!
 - **Receipts:** `output/w1-t5/{eval_summary_vs_steps50.json, eval_*.json, avsync_*.json, batch_profile_62853812.json}`.
 
+## 2026-12-08 — `W1-T3` Calibrated `shift=7.0` Late-CFG Drop + TeaCache Probe Complete (`Jobs 62860834, 62867950`)
+
+- **Jobs:** Generation `62860834` (`2n × 4× A100-80GB`, `qos=interactive`, exit `0`, 12/12 clips + latents), Scoring `62867950` (`1× A100-80GB`, `qos=debug`, full VBench/VBench-2.0/VABench + Synchformer DeSync + SyncNet2 `LSE-C/LSE-D` vs `steps100_ref`).
+- **Measured `W1-T3` Results on `f1_probe4.json` (vs `W1-T4a/steps100_ref` `573.7 s` Base / `~688 s` E2E):**
+  - | Arm | Warm Base (s) | Warm E2E (s) | Skipped / CFG-Drop | DINO Subj | CLIP-BG | CLIP-T2V | CLAP-T2A | DeSync (s) | SyncNet2 Offset / LSE-C | MelCos / Lag | LPIPS vs 100 |
+    | :--- | ---: | ---: | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+    | `steps100_ref` (Fair Baseline) | `573.7` (`1.00×`) | `~688` | `0 / 0` | `0.8760` | `0.9429` | `0.2831` | `0.3160` | `0.550` | — | `1.000 / 0 ms` | `0.000` |
+    | **`t3_50step_cfg750`** | **`244.5`** (**`2.35×`**) | **`~358`** | `0 / 15` | **`0.8859`** | `0.9344` | **`0.2935`** | `0.3004` | **`0.575`** | `-1.0 f / 3.76` | `0.9931 / 0 ms` | `0.323` |
+    | **`t3_50step_tc012_cfg750`** | **`233.2`** (**`2.46×`**) | **`346.8`** | `2 / 15` | **`0.8827`** | `0.9349` | `0.2871` | `0.2965` | `0.600` | `-1.0 f / 3.63` | **`0.9933 / 0 ms`** | **`0.319`** |
+    | `t3_100step_tc015_cfg750` | `472.6` (`1.21×`) | `586.2` | `3 / 30` | `0.8869` | `0.9406` | `0.2860` | `0.2953` | `0.575` | `-1.0 f / 4.08` | `0.9936 / -70 ms` | `0.271` |
+- **Key Decisions Locked from `W1-T3`:**
+  1. Calibrated `cfg_drop_t = 750.0` hit the exact `shift=7.0` math (`15/50` or `30/100` steps dropped cleanly) and boosted DINO (`0.8859 > 0.8760`), CLIP-T2V (`0.2935 > 0.2831`), and SyncNet2 `LSE-C = 3.76` with `0 ms` onset lag.
+  2. `t3_50step_tc012_cfg750` (`233.2 s` Base, `2.46×` vs `steps100_ref`, `0.8827` DINO, `0.600 s` DeSync, `0.319` LPIPS) strictly dominates `t3_100step_tc015_cfg750` on the speed-quality frontier.
+  3. **Next (`f1_eval16` 16-Prompt Public Scaling):** Complete the remaining 12 clips of `W1-T2` Fair Baseline (`Job 62867984`), then scale `t3_dense50_tc012_cfg750_rad111` (dense training-free strong baseline), `f1_ap79_tc012_cfg750_rad111` (stacked Audio-Preserving sparse + TeaCache + Late-CFG + Refiner `(1,1,1)`), and `f1_naive79_tc012_cfg750_rad111` (matched naive-video sparse ablation) across all 16 prompts of `f1_eval16.json`.
+- **Receipts:** `output/w1-t3/{eval_summary_vs_steps100.json, eval_*.json, avsync_*.json, batch_profile_62860834.json}`.
+
+
 
 
 

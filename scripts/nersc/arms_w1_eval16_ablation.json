@@ -1,0 +1,18 @@
+[
+  {
+    "name": "f1_naive79_tc012_cfg750_rad111",
+    "steps": 50,
+    "refiner_steps": 5,
+    "cfg_drop_t": 750.0,
+    "teacache_thresh": 0.12,
+    "teacache_max_skip": 2,
+    "sparse_mode": "naive_video",
+    "sparse_rt": 3,
+    "sparse_rh": 1,
+    "sparse_rw": 2,
+    "full_same_t_tile": true,
+    "radial_decay": true,
+    "naive_audio_t_radius": 1,
+    "refiner_radius": "1,1,1"
+  }
+]
