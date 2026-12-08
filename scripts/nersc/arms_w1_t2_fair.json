@@ -1,0 +1,10 @@
+[
+  {
+    "name": "fair_baseline",
+    "steps": 100,
+    "refiner_steps": 5,
+    "cfg_drop_t": 0.0,
+    "teacache_thresh": 0.0,
+    "sparse_mode": "none"
+  }
+]
