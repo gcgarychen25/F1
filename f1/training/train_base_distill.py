@@ -1,0 +1,372 @@
+#!/usr/bin/env python3
+"""Production Multi-Node Trainer for F1 Base DiT Distillation (W1-T6 ODE Warm-Start & W2-T1 Phased-DMD2).
+
+Supports both stages cleanly on top of ONE frozen 114B magi2_preview (CP=8, EP=8):
+  - ``--stage warmstart`` (W1-T6): Trains ``student_high`` (t in [0.5, 1.0]) and ``student_low``
+    (t in [0.0, 0.5)) LoRA banks via CFG=1 rectified-flow velocity matching against saved
+    Teacher ``(x_1, x_0)`` latent traces from ``W1-T4``.
+  - ``--stage dmd2`` (W2-T1): Prompt-only Joint Sparse-Aware Phased-DMD2 + AV-Sync distillation
+    alternating Critic updates (``mode="critic"``) and Phased Student updates
+    (``student_high`` -> ``student_low`` rollout vs frozen Real Teacher ``mode="off"`` with CFG),
+    optionally co-training under ``audio_preserving`` 3D Tile Sparse Attention!
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import random
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+import torch
+import torch.distributed as dist
+
+BASE_DIR = Path(os.environ.get("BASE_DIR", "$PSCRATCH/f1"))
+REPO_DIR = Path(os.environ.get("MAGI2_REPO_DIR", str(BASE_DIR / "MAGI-2-preview")))
+
+for p in (str(REPO_DIR), str(BASE_DIR / "scripts"), str(BASE_DIR)):
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
+
+def _sync() -> None:
+    if torch.cuda.is_available():
+        torch.cuda.synchronize()
+
+
+def _broadcast_tensor(t: torch.Tensor | None, device: torch.device, dtype: torch.dtype) -> torch.Tensor:
+    rank = dist.get_rank()
+    ndim_t = torch.zeros(1, dtype=torch.int64, device=device)
+    if rank == 0:
+        assert t is not None
+        t = t.to(device=device, dtype=dtype).contiguous()
+        ndim_t[0] = t.ndim
+    dist.broadcast(ndim_t, src=0)
+    ndim = int(ndim_t.item())
+    shape_t = torch.zeros(ndim, dtype=torch.int64, device=device)
+    if rank == 0:
+        shape_t[:] = torch.tensor(list(t.shape), dtype=torch.int64, device=device)
+    dist.broadcast(shape_t, src=0)
+    shape = tuple(int(x) for x in shape_t.tolist())
+    if rank != 0:
+        t = torch.empty(shape, dtype=dtype, device=device)
+    dist.broadcast(t, src=0)
+    return t
+
+
+def _run_staggered(fn, *args):
+    local_rank = int(os.environ.get("LOCAL_RANK", "0"))
+    local_world = int(os.environ.get("LOCAL_WORLD_SIZE", "4"))
+    res = None
+    for lr in range(local_world):
+        if local_rank == lr:
+            res = fn(*args)
+        dist.barrier()
+    return res
+
+
+def _build_b1_input(
+    data_proxy: Any,
+    x_v: torch.Tensor,
+    x_a: torch.Tensor,
+    txt_emb: torch.Tensor,
+    t_norm_scalar: float,
+    device: torch.device,
+) -> tuple[Any, ...]:
+    from inference.pipeline.preview_data_proxy import ModelInput
+
+    _, _, vt, vh, vw = x_v.shape
+    at = x_a.shape[1]
+    t_tensor = torch.tensor([t_norm_scalar * 1000.0], device=device, dtype=torch.float32)
+    t_norm = torch.tensor([t_norm_scalar], device=device, dtype=torch.float32)
+    ptv = t_norm.view(1, 1, 1, 1, 1).expand(1, 1, vt, vh, vw).clone()
+    pta = t_norm.view(1, 1, 1).expand(1, at, 1).clone()
+    ref_a = torch.zeros((1, 0, 64), device=device, dtype=torch.float32)
+    ref_v = torch.empty_like(x_v)
+    mi = ModelInput(
+        x_t=x_v,
+        audio_x_t=x_a,
+        audio_feat_len=torch.tensor([at], device=device),
+        txt_feat=txt_emb,
+        txt_feat_len=torch.tensor([txt_emb.shape[1]], device=device),
+        t=t_tensor,
+        per_token_video_t=ptv,
+        per_token_audio_t=pta,
+        ref_audio_feat=ref_a,
+        ref_audio_feat_len=torch.tensor([0], device=device),
+        ref_video_feat=ref_v,
+        ref_video_feat_len=torch.tensor([0], device=device),
+        ref_image_feat=None,
+        ref_image_feat_len=None,
+        ref_image_special_token_embedding=None,
+    )
+    return data_proxy.process_input(mi)
+
+
+def _cosine_lr(step: int, total_steps: int, base_lr: float, warmup_steps: int = 50) -> float:
+    if step < warmup_steps:
+        return base_lr * float(step + 1) / float(max(warmup_steps, 1))
+    prog = float(step - warmup_steps) / float(max(total_steps - warmup_steps, 1))
+    return base_lr * (0.1 + 0.9 * 0.5 * (1.0 + math.cos(math.pi * min(1.0, prog))))
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="F1 Base DiT Shared-Base Multi-LoRA Trainer")
+    parser.add_argument("--stage", choices=["warmstart", "dmd2"], required=True)
+    parser.add_argument("--traces-dir", type=Path, required=True, help="Dir containing *_latents.pt Teacher traces")
+    parser.add_argument("--emb-dir", type=Path, default=BASE_DIR / "cache/text_embs_skip2")
+    parser.add_argument("--null-emb-pt", type=Path, required=True)
+    parser.add_argument("--save-dir", type=Path, required=True)
+    parser.add_argument("--init-adapter-pt", type=Path, default=None, help="Optional W1-T6 warm-start checkpoint")
+    parser.add_argument("--steps", type=int, default=1000)
+    parser.add_argument("--save-every", type=int, default=100)
+    parser.add_argument("--rank", type=int, default=128)
+    parser.add_argument("--lr", type=float, default=1e-4)
+    parser.add_argument("--critic-lr", type=float, default=2e-4)
+    parser.add_argument("--lambda-audio", type=float, default=1.5)
+    parser.add_argument("--rollout-steps", type=int, default=8, help="Student inference steps for DMD2 rollout")
+    parser.add_argument("--sparse-mode", choices=["none", "audio_preserving"], default="none")
+    parser.add_argument("--sparse-rt", type=int, default=3)
+    parser.add_argument("--sparse-rh", type=int, default=1)
+    parser.add_argument("--sparse-rw", type=int, default=2)
+    parser.add_argument("--seed", type=int, default=42)
+    args = parser.parse_args()
+
+    os.environ["MAGI2_MHC_BACKEND"] = "torch"
+    os.environ["MAGI2_DISABLE_MAGI_COMPILE"] = "1"
+
+    import sm80_patch
+    import sparse_attn_patch
+    from f1.training.shared_base_lora import (
+        SharedBaseLoRAConfig,
+        attach_shared_base_lora,
+        dmd2_surrogate_loss,
+        flow_ode_warmstart_loss,
+    )
+
+    sm80_patch.apply_sm80_patches()
+
+    from inference.common.magi2_config import load_config
+    from inference.infra.checkpoint.load_checkpoint import load_magi2_model
+    from inference.infra.distributed import initialize_expert_parallel, initialize_model_parallel
+    from inference.pipeline.preview_data_proxy import Magi2DataProxy
+
+    config = load_config(str(REPO_DIR / "configs/magi2_preview.json"))
+    if not dist.is_initialized():
+        dist.init_process_group(backend=config.engine_config.distributed_backend)
+    local_rank = int(os.environ.get("LOCAL_RANK", dist.get_rank()))
+    torch.cuda.set_device(local_rank)
+    initialize_model_parallel(
+        cp_size=config.engine_config.cp_size,
+        distributed_timeout_minutes=config.engine_config.distributed_timeout_minutes,
+    )
+    if config.engine_config.ep_size > 1:
+        initialize_expert_parallel(config.engine_config.ep_size)
+
+    rank = dist.get_rank()
+    device = torch.device(f"cuda:{local_rank}")
+
+    if args.sparse_mode != "none":
+        sparse_attn_patch.configure_base_sparse_attention(
+            mode=args.sparse_mode, rt=args.sparse_rt, rh=args.sparse_rh, rw=args.sparse_rw
+        )
+
+    model = _run_staggered(load_magi2_model, config)
+    model.to(device)
+    lora_cfg = SharedBaseLoRAConfig(
+        student_rank=args.rank,
+        critic_rank=args.rank,
+        router_rank=32,
+        enable_grad_checkpointing=True,
+    )
+    ctrl = attach_shared_base_lora(model, cfg=lora_cfg, install_autograd_patches=True)
+
+    if args.init_adapter_pt is not None and args.init_adapter_pt.is_file():
+        sd = torch.load(args.init_adapter_pt, map_location="cpu", weights_only=True)
+        missing, unexpected = model.load_state_dict(sd, strict=False)
+        if rank == 0:
+            print(
+                f"[f1-train] Loaded init adapters from {args.init_adapter_pt} "
+                f"(loaded={len(sd)}, unexpected={len(unexpected)})",
+                flush=True,
+            )
+
+    if rank == 0:
+        args.save_dir.mkdir(parents=True, exist_ok=True)
+        trace_files = sorted(args.traces_dir.glob("*_latents.pt"))
+        assert trace_files, f"No *_latents.pt files found in {args.traces_dir}"
+        null_cpu = torch.load(args.null_emb_pt, map_location="cpu", weights_only=True).to(torch.bfloat16)
+        print(
+            f"[f1-train] stage={args.stage} traces={len(trace_files)} steps={args.steps} "
+            f"sparse={args.sparse_mode} lora={ctrl.param_summary()}",
+            flush=True,
+        )
+    else:
+        trace_files = []
+        null_cpu = None
+
+    null_emb = _broadcast_tensor(null_cpu, device, torch.bfloat16)
+    data_proxy = Magi2DataProxy(config.evaluation_config.data_proxy_config)
+
+    opt_high = torch.optim.AdamW(ctrl.adapter_parameters("student_high"), lr=args.lr, weight_decay=0.01)
+    opt_low = torch.optim.AdamW(ctrl.adapter_parameters("student_low"), lr=args.lr, weight_decay=0.01)
+    opt_critic = torch.optim.AdamW(ctrl.adapter_parameters("critic"), lr=args.critic_lr, weight_decay=0.01)
+
+    def _sync_grads(mode: str) -> float:
+        sq = 0.0
+        for name, p in model.named_parameters():
+            if p.requires_grad and p.grad is not None and f".{mode}" in name:
+                if "f1_router_lora" not in name:
+                    dist.all_reduce(p.grad, op=dist.ReduceOp.AVG)
+                gn = float(p.grad.float().norm().item())
+                sq += gn * gn
+        return sq ** 0.5
+
+    rng = random.Random(args.seed)
+    metrics_log: list[dict[str, Any]] = []
+
+    for step in range(args.steps):
+        ts0 = time.perf_counter()
+        # Rank 0 selects trace & timestep cleanly, broadcasts to all 8 CP/EP ranks
+        if rank == 0:
+            tf = trace_files[rng.randrange(len(trace_files))]
+            pay = torch.load(tf, map_location="cpu", weights_only=True)
+            sid = str(pay["sample_id"])
+            x0_v_c = pay["video_latent"].float()
+            x1_v_c = pay["init_video_noise"].float()
+            x0_a_c = pay["audio_latent"].float()
+            x1_a_c = pay["init_audio_noise"].float()
+            txt_c = torch.load(args.emb_dir / f"{sid}.pt", map_location="cpu", weights_only=True).to(torch.bfloat16)
+            # Sample shifted flow-matching timestep (50% high-noise [0.5, 0.98], 50% low-noise [0.02, 0.5))
+            is_high = 1 if (step % 2 == 0) else 0
+            t_val = rng.uniform(0.5, 0.98) if is_high else rng.uniform(0.02, 0.5)
+            meta_t = torch.tensor([float(is_high), t_val], dtype=torch.float64, device=device)
+        else:
+            x0_v_c = x1_v_c = x0_a_c = x1_a_c = txt_c = None
+            meta_t = torch.zeros(2, dtype=torch.float64, device=device)
+
+        dist.broadcast(meta_t, src=0)
+        mode = "student_high" if int(meta_t[0].item()) == 1 else "student_low"
+        t_val = float(meta_t[1].item())
+
+        x0_v = _broadcast_tensor(x0_v_c, device, torch.float32)
+        x1_v = _broadcast_tensor(x1_v_c, device, torch.float32)
+        x0_a = _broadcast_tensor(x0_a_c, device, torch.float32)
+        x1_a = _broadcast_tensor(x1_a_c, device, torch.float32)
+        txt_emb = _broadcast_tensor(txt_c, device, torch.bfloat16)
+
+        cur_lr = _cosine_lr(step, args.steps, args.lr)
+        opt = opt_high if mode == "student_high" else opt_low
+        for pg in opt.param_groups:
+            pg["lr"] = cur_lr
+
+        if args.stage == "warmstart":
+            xt_v = (1.0 - t_val) * x0_v + t_val * x1_v
+            xt_a = (1.0 - t_val) * x0_a + t_val * x1_a
+            ctrl.set_trainable_modes([mode])
+            ctrl.set_mode(mode)
+            opt.zero_grad(set_to_none=True)
+            inp = _build_b1_input(data_proxy, xt_v, xt_a, txt_emb, t_val, device)
+            vp_v, vp_a = data_proxy.process_output(model(*inp))
+            loss, info = flow_ode_warmstart_loss(
+                vp_v, vp_a, x0_v, x1_v, x0_a, x1_a, lambda_audio=args.lambda_audio
+            )
+            loss.backward()
+            gnorm = _sync_grads(mode)
+            torch.nn.utils.clip_grad_norm_(ctrl.adapter_parameters(mode), 1.0)
+            opt.step()
+            rec = {"step": step, "mode": mode, "t": round(t_val, 3), "lr": round(cur_lr, 7), "gnorm": round(gnorm, 4), **info}
+        else:
+            # W2-T1 Phased-DMD2: multi-step no-grad rollout to boundary, final step with grad -> Critic + Teacher
+            n_roll = max(2, args.rollout_steps)
+            # Build shifted uniform schedule on [1.0 -> 0.0]
+            ts_grid = [1.0 - k / float(n_roll) for k in range(n_roll)]
+            zv, za = x1_v.clone(), x1_a.clone()
+            with torch.no_grad():
+                for k in range(n_roll - 1):
+                    tk = ts_grid[k]
+                    dt_k = tk - ts_grid[k + 1]
+                    ctrl.set_mode("student_high" if tk >= 0.5 else "student_low")
+                    inp_k = _build_b1_input(data_proxy, zv, za, txt_emb, tk, device)
+                    vk_v, vk_a = data_proxy.process_output(model(*inp_k))
+                    zv = zv - dt_k * vk_v.float()
+                    za = za - dt_k * vk_a.float()
+
+            t_last = ts_grid[-1]
+            mode_last = "student_high" if t_last >= 0.5 else "student_low"
+            opt_last = opt_high if mode_last == "student_high" else opt_low
+            ctrl.set_trainable_modes([mode_last])
+            ctrl.set_mode(mode_last)
+            opt_last.zero_grad(set_to_none=True)
+            inp_l = _build_b1_input(data_proxy, zv, za, txt_emb, t_last, device)
+            vl_v, vl_a = data_proxy.process_output(model(*inp_l))
+            x0h_v = zv - t_last * vl_v.float()
+            x0h_a = za - t_last * vl_a.float()
+
+            t_eval = t_val
+            eps_v = _broadcast_tensor(torch.randn_like(x0h_v) if rank == 0 else None, device, torch.float32)
+            eps_a = _broadcast_tensor(torch.randn_like(x0h_a) if rank == 0 else None, device, torch.float32)
+            xe_v = (1.0 - t_eval) * x0h_v.detach() + t_eval * eps_v
+            xe_a = (1.0 - t_eval) * x0h_a.detach() + t_eval * eps_a
+
+            # Critic update
+            ctrl.set_trainable_modes(["critic"])
+            ctrl.set_mode("critic")
+            opt_critic.zero_grad(set_to_none=True)
+            inp_c = _build_b1_input(data_proxy, xe_v, xe_a, txt_emb, t_eval, device)
+            vc_v, vc_a = data_proxy.process_output(model(*inp_c))
+            c_loss, c_info = flow_ode_warmstart_loss(
+                vc_v, vc_a, x0h_v.detach(), eps_v, x0h_a.detach(), eps_a, lambda_audio=args.lambda_audio
+            )
+            c_loss.backward()
+            _sync_grads("critic")
+            torch.nn.utils.clip_grad_norm_(ctrl.adapter_parameters("critic"), 1.0)
+            opt_critic.step()
+
+            # Real Teacher (mode="off", CFG=5/7) vs Fake Critic
+            with torch.no_grad():
+                ctrl.set_mode("off")
+                inp_rc = _build_b1_input(data_proxy, xe_v, xe_a, txt_emb, t_eval, device)
+                inp_ru = _build_b1_input(data_proxy, xe_v, xe_a, null_emb, t_eval, device)
+                vrc_v, vrc_a = data_proxy.process_output(model(*inp_rc))
+                vru_v, vru_a = data_proxy.process_output(model(*inp_ru))
+                v_real_v = vru_v + 5.0 * (vrc_v - vru_v)
+                v_real_a = vru_a + 7.0 * (vrc_a - vru_a)
+                ctrl.set_mode("critic")
+                v_fake_v, v_fake_a = data_proxy.process_output(model(*inp_rc))
+
+            ctrl.set_trainable_modes([mode_last])
+            ctrl.set_mode(mode_last)
+            d_loss, d_info = dmd2_surrogate_loss(
+                x0h_v, x0h_a, v_real_v, v_fake_v, v_real_a, v_fake_a, lambda_audio=args.lambda_audio
+            )
+            d_loss.backward()
+            gnorm = _sync_grads(mode_last)
+            torch.nn.utils.clip_grad_norm_(ctrl.adapter_parameters(mode_last), 1.0)
+            opt_last.step()
+            rec = {"step": step, "mode": mode_last, "t_eval": round(t_eval, 3), "gnorm": round(gnorm, 4), **c_info, **d_info}
+
+        _sync()
+        rec["step_s"] = round(time.perf_counter() - ts0, 3)
+        metrics_log.append(rec)
+        if rank == 0:
+            if step < 5 or (step + 1) % 10 == 0 or step == args.steps - 1:
+                print(f"[f1-train][{args.stage} {step + 1}/{args.steps}] {rec}", flush=True)
+            if (step + 1) % args.save_every == 0 or step == args.steps - 1:
+                ckpt_path = args.save_dir / f"adapters_{args.stage}_step{step + 1:05d}.pt"
+                torch.save(ctrl.state_dict_adapters(), ckpt_path)
+                (args.save_dir / f"train_log_{args.stage}.json").write_text(
+                    json.dumps(metrics_log, indent=2) + "\n", encoding="utf-8"
+                )
+        dist.barrier()
+
+    dist.destroy_process_group()
+
+
+if __name__ == "__main__":
+    main()
