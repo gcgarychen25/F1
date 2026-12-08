@@ -129,9 +129,8 @@ class PublicBenchmarkScorer:
         pil_frames = [Image.fromarray(f) for f in frames_u8]
         out: dict[str, Any] = {}
 
-        # 1. VBench-exact temporal flickering score (1 - normalized mean abs frame diff)
-        f_float = frames_u8.astype(np.float32) / 255.0
-        mae_diff = float(np.abs(np.diff(f_float, axis=0)).mean()) if len(f_float) > 1 else 0.0
+        # 1. VBench-exact temporal flickering score (1 - mean abs diff across all native adjacent frames)
+        mae_diff = float(meta.get("motion_mean", 0.0))
         out["vbench_temporal_flickering"] = round(max(0.0, 1.0 - mae_diff), 5)
 
         # 2. VBench-exact DINO Subject Consistency (0.5 * prev_cos + 0.5 * first_cos)
@@ -168,7 +167,7 @@ class PublicBenchmarkScorer:
         # 4. VABench-exact CLAP Text-Audio Alignment (48 kHz mono -> laion/larger_clap_general)
         if self.clap is not None and self.clap_proc is not None and prompt_audio.strip():
             audio_mono = audio_stereo.mean(axis=0).astype(np.float32)
-            aud_in = self.clap_proc(audios=[audio_mono], sampling_rate=48000, return_tensors="pt").to(self.device)
+            aud_in = self.clap_proc(audio=[audio_mono], sampling_rate=48000, return_tensors="pt").to(self.device)
             aud_feats = self.clap.get_audio_features(**aud_in)
             if not isinstance(aud_feats, torch.Tensor):
                 aud_feats = aud_feats.pooler_output

@@ -211,10 +211,10 @@ def main() -> None:
     except ImportError:
         sparse_mod = None
 
-    from inference.common.magi2_config import Magi2Config
+    from inference.common.magi2_config import Magi2Config, load_config
     from inference.common.offload_utils import OffloadMode, OffloadUtils
     from inference.infra.checkpoint.load_checkpoint import load_magi2_model, load_magi2_refiner
-    from inference.infra.distributed import init_distributed, psm
+    from inference.infra.distributed import initialize_expert_parallel, initialize_model_parallel, psm
     from inference.model.turbo_vaed import get_turbo_vaed
     from inference.pipeline.audio_decoder import SAAudioFeatureExtractor
     from inference.pipeline.inference_engine import (
@@ -258,13 +258,21 @@ def main() -> None:
 
     # Build config (same as entry.py for 1080p)
     cfg_path = REPO_DIR / "configs/magi2_refiner.json"
-    config = Magi2Config.from_json(str(cfg_path))
+    config = load_config(str(cfg_path))
     eval_cfg = config.evaluation_config
-    init_distributed(config.engine_config)
+    if not dist.is_initialized():
+        dist.init_process_group(backend=config.engine_config.distributed_backend)
+    local_rank = int(os.environ.get("LOCAL_RANK", dist.get_rank()))
+    torch.cuda.set_device(local_rank)
+    initialize_model_parallel(
+        cp_size=config.engine_config.cp_size,
+        distributed_timeout_minutes=config.engine_config.distributed_timeout_minutes,
+    )
+    if config.engine_config.ep_size > 1:
+        initialize_expert_parallel(config.engine_config.ep_size)
 
     rank = dist.get_rank()
     world_size = dist.get_world_size()
-    local_rank = int(os.environ.get("LOCAL_RANK", str(rank)))
     device = torch.device(f"cuda:{local_rank}")
     dtype = torch.bfloat16
 
@@ -369,11 +377,14 @@ def main() -> None:
         if sparse_mod is not None:
             sparse_mod.configure_base_sparse_attention(
                 mode=sparse_mode,
-                rt=int(arm.get("sparse_rt", 6)),
-                rh=int(arm.get("sparse_rh", 12)),
-                rw=int(arm.get("sparse_rw", 20)),
+                rt=int(arm.get("sparse_rt", 3)),
+                rh=int(arm.get("sparse_rh", 1)),
+                rw=int(arm.get("sparse_rw", 2)),
                 video_shape=(video_latent_length, latent_h, latent_w),
                 audio_tokens=audio_latent_length,
+                full_same_t_tile=bool(arm.get("full_same_t_tile", True)),
+                radial_decay=bool(arm.get("radial_decay", True)),
+                naive_audio_t_radius=int(arm.get("naive_audio_t_radius", 1)),
             )
         elif sparse_mode != "none":
             raise RuntimeError(f"sparse_mode={sparse_mode} requested but sparse_attn_patch.py not found")

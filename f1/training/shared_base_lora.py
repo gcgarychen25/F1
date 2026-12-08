@@ -1,0 +1,805 @@
+"""Shared-Base Multi-LoRA Distillation Engine for 114B MoE MAGI-2-preview (sm_80).
+
+Holds ONE frozen 114B Base model in GPU VRAM and switches O(1) between 4 adapter banks:
+  - ``"off"``:          Frozen 114B Real Teacher (no LoRA delta)
+  - ``"student_high"``: High-noise Student LoRA (t in [0.5, 1.0])
+  - ``"student_low"``:  Low-noise Student LoRA  (t in [0.0, 0.5))
+  - ``"critic"``:       Fake-Score Critic LoRA  (Phased-DMD2)
+
+Also installs exact runtime autograd wrappers (zero upstream edits to ``MAGI-2-preview/``)
+for MAGI-2's inference-only collectives & Triton MoE forward so ``.backward()`` flows cleanly
+across 8x A100-80GB (CP=8, EP=8):
+  1. Differentiable Ulysses CP collectives (``batch_scatter_head_gather_seqlen`` / ``scatter_seqlen_gather_head``)
+  2. Differentiable Expert-Parallel collectives (``ep_dispatch`` / ``ep_undispatch``)
+  3. Exact differentiable ``SWIGLU7`` Multi-Head MoE backward (recomputing frozen expert hidden
+     states on-the-fly during backward -> zero expert activation memory, exact ``dx`` & ``dprobs``
+     flowing into MoE routers and ``split_linear`` LoRA!)
+  4. Forces ``MHCHandler.backend = "torch"`` and bypasses ``@magi_register_custom_op`` boundaries
+     during grad-enabled passes, plus per-layer gradient checkpointing (``use_reentrant=False``).
+"""
+
+from __future__ import annotations
+
+import math
+import os
+from dataclasses import dataclass, field
+from typing import Any, Iterable, Optional
+
+import torch
+import torch.distributed as dist
+import torch.nn as nn
+import torch.nn.functional as F
+from torch.utils.checkpoint import checkpoint
+
+ADAPTER_MODES = ("off", "student_high", "student_low", "critic")
+SWIGLU7_ALPHA = 1.702
+SWIGLU7_LIMIT = 7.0
+SWIGLU7_BIAS = 1.0
+
+
+def swiglu7_fwd_bwd(
+    gate: torch.Tensor, up: torch.Tensor, grad_hidden: torch.Tensor
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Exact forward & backward of MAGI-2's SWIGLU7 activation in float32.
+
+    Matches ``inference/flash_mh_moe/triton/mh_moe_fwd.py:_swiglu7_fwd``:
+        g_c = min(gate, 7.0)
+        u_c = clamp(up, -7.0, 7.0)
+        sig = sigmoid(1.702 * g_c)
+        h   = (g_c * sig) * (u_c + 1.0)
+    """
+    g = gate.float()
+    u = up.float()
+    dh = grad_hidden.float()
+
+    g_mask = g <= SWIGLU7_LIMIT
+    g_c = g.clamp(max=SWIGLU7_LIMIT)
+    u_mask = (u >= -SWIGLU7_LIMIT) & (u <= SWIGLU7_LIMIT)
+    u_c = u.clamp(min=-SWIGLU7_LIMIT, max=SWIGLU7_LIMIT)
+
+    sig = torch.sigmoid(SWIGLU7_ALPHA * g_c)
+    swish = g_c * sig
+    up_shifted = u_c + SWIGLU7_BIAS
+    h = swish * up_shifted
+
+    # d(swish)/dg_c = sig * (1 + alpha * g_c * (1 - sig))
+    dswish_dg = sig * (1.0 + SWIGLU7_ALPHA * g_c * (1.0 - sig))
+    dgate = dh * up_shifted * dswish_dg * g_mask.to(dh.dtype)
+    dup = dh * swish * u_mask.to(dh.dtype)
+    return h, dgate, dup
+
+
+class _DifferentiableMHMoEFwd(torch.autograd.Function):
+    """Exact differentiable Multi-Head MoE with frozen expert weights (W_gate, W_up, W_down).
+
+    Forward calls upstream Triton ``flash_mh_moe_fwd`` (or exact PyTorch fallback on CPU).
+    Backward recomputes expert activations on-the-fly from frozen weights to produce exact
+    ``dx_heads`` and ``dprobs`` (zero activation VRAM stored for 256 experts!).
+    """
+
+    @staticmethod
+    def forward(
+        ctx,
+        x_heads: torch.Tensor,
+        probs: torch.Tensor,
+        gather_ids: torch.Tensor,
+        expert_offsets: torch.Tensor,
+        W_gate: torch.Tensor,
+        W_up: torch.Tensor,
+        W_down: torch.Tensor,
+        triton_fwd_fn: Any,
+    ) -> torch.Tensor:
+        if triton_fwd_fn is not None and x_heads.is_cuda:
+            out = triton_fwd_fn(
+                x=x_heads,
+                gather_ids=gather_ids,
+                probs=probs,
+                expert_offsets=expert_offsets,
+                W_gate=W_gate,
+                W_up=W_up,
+                W_down=W_down,
+            )
+        else:
+            out = _pytorch_mh_moe_fwd_ref(
+                x_heads, gather_ids, probs, expert_offsets, W_gate, W_up, W_down
+            )
+        ctx.save_for_backward(x_heads, probs, gather_ids, expert_offsets, W_gate, W_up, W_down)
+        return out
+
+    @staticmethod
+    def backward(ctx, grad_out: torch.Tensor):
+        x_heads, probs, gather_ids, expert_offsets, W_gate, W_up, W_down = ctx.saved_tensors
+        S, H, D = x_heads.shape
+        x_flat = x_heads.reshape(S * H, D)
+        go_flat = grad_out.reshape(S * H, D)
+        dx_flat = torch.zeros_like(x_flat, dtype=torch.float32)
+        dprobs = torch.zeros_like(probs, dtype=torch.float32)
+
+        offsets_cpu = expert_offsets.detach().cpu().tolist()
+        num_e = len(offsets_cpu) - 1
+        compute_dtype = W_gate.dtype
+
+        for e in range(num_e):
+            start = int(offsets_cpu[e])
+            end = int(offsets_cpu[e + 1])
+            if end <= start:
+                continue
+            tok_ids = gather_ids[start:end].long()
+            p_e = probs[start:end].float()  # (n,)
+            x_e = x_flat.index_select(0, tok_ids).to(compute_dtype)  # (n, D)
+            go_e = go_flat.index_select(0, tok_ids).to(compute_dtype)  # (n, D)
+
+            wg = W_gate[e]  # (D, E_dim)
+            wu = W_up[e]    # (D, E_dim)
+            wd = W_down[e]  # (E_dim, D)
+
+            gate_pre = torch.matmul(x_e, wg)
+            up_pre = torch.matmul(x_e, wu)
+
+            # Recompute forward y_e for exact dprobs = <go_e, y_e>
+            g_c = gate_pre.float().clamp(max=SWIGLU7_LIMIT)
+            u_c = up_pre.float().clamp(min=-SWIGLU7_LIMIT, max=SWIGLU7_LIMIT)
+            h_e = (g_c * torch.sigmoid(SWIGLU7_ALPHA * g_c) * (u_c + SWIGLU7_BIAS)).to(compute_dtype)
+            y_e = torch.matmul(h_e, wd)
+            dprobs[start:end] = (go_e.float() * y_e.float()).sum(dim=-1)
+
+            # Backward into hidden -> gate/up -> x_e
+            dy_e = (go_e.float() * p_e.unsqueeze(-1)).to(compute_dtype)
+            dh_e = torch.matmul(dy_e, wd.transpose(0, 1))
+            _, dgate_e, dup_e = swiglu7_fwd_bwd(gate_pre, up_pre, dh_e)
+            dx_e = torch.matmul(dgate_e.to(compute_dtype), wg.transpose(0, 1)).float() + torch.matmul(
+                dup_e.to(compute_dtype), wu.transpose(0, 1)
+            ).float()
+            dx_flat.index_add_(0, tok_ids, dx_e)
+
+        return (
+            dx_flat.to(x_heads.dtype).view(S, H, D),
+            dprobs.to(probs.dtype),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+
+
+def _pytorch_mh_moe_fwd_ref(
+    x_heads: torch.Tensor,
+    gather_ids: torch.Tensor,
+    probs: torch.Tensor,
+    expert_offsets: torch.Tensor,
+    W_gate: torch.Tensor,
+    W_up: torch.Tensor,
+    W_down: torch.Tensor,
+) -> torch.Tensor:
+    """Reference PyTorch SWIGLU7 Multi-Head MoE forward (for CPU unit tests / verification)."""
+    S, H, D = x_heads.shape
+    x_flat = x_heads.reshape(S * H, D)
+    out_flat = torch.zeros_like(x_flat, dtype=torch.float32)
+    offsets_cpu = expert_offsets.detach().cpu().tolist()
+    for e in range(len(offsets_cpu) - 1):
+        start, end = int(offsets_cpu[e]), int(offsets_cpu[e + 1])
+        if end <= start:
+            continue
+        tok_ids = gather_ids[start:end].long()
+        p_e = probs[start:end].float().unsqueeze(-1)
+        x_e = x_flat.index_select(0, tok_ids).to(W_gate.dtype)
+        g_c = torch.matmul(x_e, W_gate[e]).float().clamp(max=SWIGLU7_LIMIT)
+        u_c = torch.matmul(x_e, W_up[e]).float().clamp(min=-SWIGLU7_LIMIT, max=SWIGLU7_LIMIT)
+        h_e = (g_c * torch.sigmoid(SWIGLU7_ALPHA * g_c) * (u_c + SWIGLU7_BIAS)).to(W_down.dtype)
+        y_e = torch.matmul(h_e, W_down[e]).float() * p_e
+        out_flat.index_add_(0, tok_ids, y_e)
+    return out_flat.to(x_heads.dtype).view(S, H, D)
+
+
+# -----------------------------------------------------------------------------
+# Differentiable Distributed Collectives for MAGI-2 CP=8 & EP=8 Training
+# -----------------------------------------------------------------------------
+
+
+class _DiffEPDispatch(torch.autograd.Function):
+    @staticmethod
+    def forward(ctx, x: torch.Tensor, ep_group: Any, dispatch_fn: Any, undispatch_fn: Any) -> torch.Tensor:
+        ctx.ep_group = ep_group
+        ctx.undispatch_fn = undispatch_fn
+        return dispatch_fn(x, ep_group=ep_group)
+
+    @staticmethod
+    def backward(ctx, grad_out: torch.Tensor):
+        return ctx.undispatch_fn(grad_out.contiguous(), ep_group=ctx.ep_group), None, None, None
+
+
+class _DiffEPUndispatch(torch.autograd.Function):
+    @staticmethod
+    def forward(ctx, x: torch.Tensor, ep_group: Any, dispatch_fn: Any, undispatch_fn: Any) -> torch.Tensor:
+        ctx.ep_group = ep_group
+        ctx.dispatch_fn = dispatch_fn
+        return undispatch_fn(x, ep_group=ep_group)
+
+    @staticmethod
+    def backward(ctx, grad_out: torch.Tensor):
+        return ctx.dispatch_fn(grad_out.contiguous(), ep_group=ctx.ep_group), None, None, None
+
+
+class _DiffBatchScatterHeadGatherSeqlen(torch.autograd.Function):
+    @staticmethod
+    def forward(
+        ctx,
+        q: torch.Tensor,
+        k: torch.Tensor,
+        v: torch.Tensor,
+        cp_split_sizes: list[int],
+        cp_group: Any,
+        fwd_fn: Any,
+        bwd_fn: Any,
+    ):
+        ctx.cp_split_sizes = cp_split_sizes
+        ctx.cp_group = cp_group
+        ctx.bwd_fn = bwd_fn
+        qo, ko, vo = fwd_fn([q, k, v], cp_split_sizes, cp_group)
+        return qo.contiguous(), ko.contiguous(), vo.contiguous()
+
+    @staticmethod
+    def backward(ctx, dq: torch.Tensor, dk: torch.Tensor, dv: torch.Tensor):
+        from einops import rearrange
+
+        cp_size = dist.get_world_size(ctx.cp_group)
+        grads = []
+        for g in (dq, dk, dv):
+            g_out = ctx.bwd_fn(g.contiguous(), ctx.cp_split_sizes, ctx.cp_group, async_op=False)
+            g_out = rearrange(g_out, "(cp sq) hn hd -> sq (cp hn) hd", cp=cp_size).contiguous()
+            grads.append(g_out)
+        return grads[0], grads[1], grads[2], None, None, None, None
+
+
+class _DiffScatterSeqlenGatherHead(torch.autograd.Function):
+    @staticmethod
+    def forward(
+        ctx,
+        out: torch.Tensor,
+        cp_split_sizes: list[int],
+        cp_group: Any,
+        fwd_fn: Any,
+        bwd_fn: Any,
+    ):
+        from einops import rearrange
+
+        ctx.cp_split_sizes = cp_split_sizes
+        ctx.cp_group = cp_group
+        ctx.bwd_fn = bwd_fn
+        cp_size = dist.get_world_size(cp_group)
+        y = fwd_fn(out.contiguous(), cp_split_sizes, cp_group, async_op=False)
+        return rearrange(y, "(cp sq) hn hd -> sq (cp hn) hd", cp=cp_size).contiguous()
+
+    @staticmethod
+    def backward(ctx, grad_out: torch.Tensor):
+        g = ctx.bwd_fn([grad_out.contiguous()], ctx.cp_split_sizes, ctx.cp_group)[0].contiguous()
+        return g, None, None, None, None
+
+
+# -----------------------------------------------------------------------------
+# Shared-Base Multi-Adapter LoRA Modules (CustomGroupedLinear, nn.Linear, Router)
+# -----------------------------------------------------------------------------
+
+
+class SharedBaseModeState:
+    """Shared mutable mode holder referenced by all LoRA modules for O(1) mode switching."""
+
+    def __init__(self, mode: str = "off") -> None:
+        self.mode = mode
+
+
+class GroupedLoRALinear(nn.Module):
+    """Wraps a frozen ``CustomGroupedLinear`` (or ``nn.Linear``) with 3 switchable LoRA banks.
+
+    For ``num_experts == 3`` (MAGI-2 modality-specific layers), maintains independent low-rank
+    ``(A_e, B_e)`` pairs per modality so video, audio, and text gradients never cross-contaminate!
+    """
+
+    def __init__(
+        self,
+        base: nn.Module,
+        state: SharedBaseModeState,
+        rank: int = 128,
+        alpha: Optional[float] = None,
+        critic_rank: Optional[int] = None,
+        adapter_names: tuple[str, ...] = ("student_high", "student_low", "critic"),
+    ) -> None:
+        super().__init__()
+        self.base = base
+        self.state = state
+        self.in_features = int(base.in_features)
+        self.out_features = int(base.out_features)
+        self.num_experts = int(getattr(base, "num_experts", 1))
+        self.adapter_names = adapter_names
+
+        # Freeze base weights permanently
+        for p in self.base.parameters():
+            p.requires_grad_(False)
+
+        ref_p = next(self.base.parameters())
+        dev = ref_p.device
+
+        self.lora_A = nn.ParameterDict()
+        self.lora_B = nn.ParameterDict()
+        self.scales: dict[str, float] = {}
+
+        for name in adapter_names:
+            r = int(critic_rank if (name == "critic" and critic_rank is not None) else rank)
+            r = min(r, self.in_features, self.out_features)
+            a_val = float(r if alpha is None else alpha)
+            self.scales[name] = a_val / float(max(r, 1))
+
+            # FP32 master adapter weights (Ampere sm_80 numerical safety)
+            a_param = nn.Parameter(torch.empty((self.num_experts, r, self.in_features), device=dev, dtype=torch.float32))
+            b_param = nn.Parameter(torch.zeros((self.num_experts, self.out_features, r), device=dev, dtype=torch.float32))
+            for e in range(self.num_experts):
+                nn.init.kaiming_uniform_(a_param[e], a=math.sqrt(5))
+            self.lora_A[name] = a_param
+            self.lora_B[name] = b_param
+
+    def _resolve_splits(self, modality_dispatcher: Any) -> Optional[list[int]]:
+        if self.num_experts <= 1:
+            return None
+        if hasattr(modality_dispatcher, "group_size_cpu"):
+            return list(modality_dispatcher.group_size_cpu)
+        if isinstance(modality_dispatcher, torch.Tensor):
+            return [int(v) for v in modality_dispatcher.detach().cpu().tolist()]
+        if isinstance(modality_dispatcher, list):
+            return [int(v) for v in modality_dispatcher]
+        if hasattr(modality_dispatcher, "cu_group_sizes") and modality_dispatcher.cu_group_sizes is not None:
+            return [int(v) for v in torch.diff(modality_dispatcher.cu_group_sizes).detach().cpu().tolist()]
+        return None
+
+    def forward(
+        self,
+        input: torch.Tensor,
+        modality_dispatcher: Any = None,
+        gather_ids: Optional[torch.Tensor] = None,
+    ) -> torch.Tensor:
+        if modality_dispatcher is not None or gather_ids is not None:
+            base_out = self.base(input, modality_dispatcher=modality_dispatcher, gather_ids=gather_ids)
+        else:
+            base_out = self.base(input)
+
+        mode = self.state.mode
+        if mode == "off" or mode not in self.lora_A:
+            return base_out
+
+        A = self.lora_A[mode]
+        B = self.lora_B[mode]
+        scale = self.scales[mode]
+        x = input.index_select(0, gather_ids) if gather_ids is not None else input
+
+        if self.num_experts == 1:
+            a_w = A[0].to(dtype=x.dtype)
+            b_w = B[0].to(dtype=x.dtype)
+            delta = F.linear(F.linear(x, a_w), b_w) * scale
+            return base_out + delta.to(base_out.dtype)
+
+        m_splits = self._resolve_splits(modality_dispatcher)
+        assert m_splits is not None and len(m_splits) == self.num_experts, (
+            f"GroupedLoRALinear expected {self.num_experts} splits, got {m_splits}"
+        )
+        chunks = torch.split(x, m_splits, dim=0)
+        deltas = []
+        for e, ch in enumerate(chunks):
+            if ch.shape[0] == 0:
+                deltas.append(ch.new_empty((0, self.out_features), dtype=base_out.dtype))
+            else:
+                a_w = A[e].to(dtype=ch.dtype)
+                b_w = B[e].to(dtype=ch.dtype)
+                d_e = F.linear(F.linear(ch, a_w), b_w) * scale
+                deltas.append(d_e.to(base_out.dtype))
+        return base_out + torch.cat(deltas, dim=0)
+
+
+class RouterLoRAAdapter(nn.Module):
+    """Low-rank FP32 residual delta on ``CoreMultiHeadMoE.gate`` (shape ``[local_E, d_head]``)."""
+
+    def __init__(
+        self,
+        num_local_experts: int,
+        d_head: int,
+        state: SharedBaseModeState,
+        rank: int = 32,
+        adapter_names: tuple[str, ...] = ("student_high", "student_low", "critic"),
+        device: Optional[torch.device] = None,
+    ) -> None:
+        super().__init__()
+        self.state = state
+        r = min(int(rank), int(num_local_experts), int(d_head))
+        self.scale = 1.0
+        self.lora_A = nn.ParameterDict()
+        self.lora_B = nn.ParameterDict()
+        for name in adapter_names:
+            a_p = nn.Parameter(torch.empty((r, d_head), device=device, dtype=torch.float32))
+            b_p = nn.Parameter(torch.zeros((num_local_experts, r), device=device, dtype=torch.float32))
+            nn.init.kaiming_uniform_(a_p, a=math.sqrt(5))
+            self.lora_A[name] = a_p
+            self.lora_B[name] = b_p
+
+    def delta_gate(self) -> Optional[torch.Tensor]:
+        mode = self.state.mode
+        if mode == "off" or mode not in self.lora_A:
+            return None
+        return torch.matmul(self.lora_B[mode], self.lora_A[mode]) * self.scale
+
+
+@dataclass
+class SharedBaseLoRAConfig:
+    student_rank: int = 128
+    critic_rank: int = 128
+    router_rank: int = 32
+    alpha: Optional[float] = None
+    adapt_attention: bool = True
+    adapt_moe_split_merge: bool = True
+    adapt_shared_experts: bool = True
+    adapt_dense_mlp: bool = True
+    adapt_routers: bool = True
+    adapt_io_adapters: bool = True
+    enable_grad_checkpointing: bool = True
+
+
+class SharedBaseLoRAController:
+    """Manages O(1) adapter switching, parameter groups, and training autograd patches."""
+
+    def __init__(self, model: nn.Module, state: SharedBaseModeState, cfg: SharedBaseLoRAConfig) -> None:
+        self.model = model
+        self.state = state
+        self.cfg = cfg
+        self.wrapped_modules: list[str] = []
+
+    def set_mode(self, mode: str) -> None:
+        assert mode in ADAPTER_MODES, f"Invalid mode {mode}; expected one of {ADAPTER_MODES}"
+        self.state.mode = mode
+
+    def adapter_parameters(self, mode: str) -> list[nn.Parameter]:
+        assert mode in ("student_high", "student_low", "critic")
+        params: list[nn.Parameter] = []
+        for m in self.model.modules():
+            if isinstance(m, (GroupedLoRALinear, RouterLoRAAdapter)):
+                if mode in m.lora_A:
+                    params.append(m.lora_A[mode])
+                    params.append(m.lora_B[mode])
+        return params
+
+    def set_trainable_modes(self, active_modes: Iterable[str]) -> None:
+        active = set(active_modes)
+        for p in self.model.parameters():
+            p.requires_grad_(False)
+        for mode in active:
+            for p in self.adapter_parameters(mode):
+                p.requires_grad_(True)
+
+    def param_summary(self) -> dict[str, Any]:
+        total_frozen = sum(p.numel() for p in self.model.parameters())
+        per_bank = {
+            m: sum(p.numel() for p in self.adapter_parameters(m))
+            for m in ("student_high", "student_low", "critic")
+        }
+        return {
+            "wrapped_modules": len(self.wrapped_modules),
+            "total_params_local_rank": total_frozen,
+            "adapter_params_per_bank_local_rank": per_bank,
+            "adapter_fp32_mb_all_banks": round(sum(per_bank.values()) * 4 / (1024 ** 2), 2),
+        }
+
+    def state_dict_adapters(self) -> dict[str, torch.Tensor]:
+        out: dict[str, torch.Tensor] = {}
+        for name, p in self.model.named_parameters():
+            if ".lora_A." in name or ".lora_B." in name:
+                out[name] = p.detach().cpu()
+        return out
+
+
+def install_magi2_training_autograd_patches(model: nn.Module, enable_grad_ckpt: bool = True) -> None:
+    """Enable exact differentiable backward through MAGI-2-preview (CP=8, EP=8, MH-MoE, mHC)."""
+    import inference.model.magi2_preview as preview_mod
+    from inference.infra.distributed import psm
+
+    os.environ["MAGI2_MHC_BACKEND"] = "torch"
+    os.environ["MAGI2_DISABLE_MAGI_COMPILE"] = "1"
+
+    # 1. Switch all instantiated MHCHandlers to differentiable PyTorch backend
+    for m in model.modules():
+        mh = getattr(m, "mhc_handler", None)
+        if mh is not None and hasattr(mh, "backend"):
+            mh.backend = "torch"
+
+    # 2. Wrap CP & EP collectives and MoE/Attention custom-op boundaries (idempotent)
+    if not getattr(preview_mod, "_f1_train_autograd_patched", False):
+        orig_batch_scatter = preview_mod.batch_scatter_head_gather_seqlen
+        orig_scatter_gather = preview_mod.scatter_seqlen_gather_head
+        orig_ep_dispatch = preview_mod.ep_dispatch
+        orig_ep_undispatch = preview_mod.ep_undispatch
+        orig_fa_cp = preview_mod.magi2_fa3_with_sink_cp
+        orig_mh_moe_op = preview_mod.magi2_mh_moe
+        orig_mh_moe_fwd = preview_mod._mh_moe_fwd
+
+        def _patched_fa_cp(q, k, v, attn_sinks, cu_seqlens_q, cu_seqlens_k, cp_split_sizes, attn_softcap):
+            if not torch.is_grad_enabled():
+                return orig_fa_cp(q, k, v, attn_sinks, cu_seqlens_q, cu_seqlens_k, cp_split_sizes, attn_softcap)
+
+            q2, k2, v2 = q.squeeze(0).bfloat16(), k.squeeze(0).bfloat16(), v.squeeze(0).bfloat16()
+            sinks = None if (attn_sinks is None or attn_sinks.numel() == 0) else preview_mod._attention_sinks_for_cp(attn_sinks)
+            cp_splits = cp_split_sizes.tolist() if isinstance(cp_split_sizes, torch.Tensor) else list(cp_split_sizes)
+
+            if psm.get_world_size("cp") > 1:
+                q2, k2, v2 = _DiffBatchScatterHeadGatherSeqlen.apply(
+                    q2, k2, v2, cp_splits, psm.get_parallel_group("cp"), orig_batch_scatter, orig_scatter_gather
+                )
+
+            if cu_seqlens_q is not None:
+                max_q = int((cu_seqlens_q[1:] - cu_seqlens_q[:-1]).max().item())
+                max_k = int((cu_seqlens_k[1:] - cu_seqlens_k[:-1]).max().item())
+                out = preview_mod._fa3_varlen_func_with_sink_inference(
+                    q2,
+                    k2,
+                    v2,
+                    cu_seqlens_q=cu_seqlens_q,
+                    cu_seqlens_k=cu_seqlens_k,
+                    max_seqlen_q=max_q,
+                    max_seqlen_k=max_k,
+                    softcap=attn_softcap,
+                    sink=sinks,
+                    sink_layout="sh",
+                    deterministic=False,
+                )
+            else:
+                out = preview_mod.fa3_func_with_sink(
+                    q2.unsqueeze(0),
+                    k2.unsqueeze(0),
+                    v2.unsqueeze(0),
+                    softcap=attn_softcap,
+                    sink=sinks.unsqueeze(0) if sinks is not None else None,
+                    sink_layout="sh",
+                    deterministic=False,
+                ).squeeze(0)
+
+            if psm.get_world_size("cp") > 1:
+                out = _DiffScatterSeqlenGatherHead.apply(
+                    out, cp_splits, psm.get_parallel_group("cp"), orig_scatter_gather, orig_batch_scatter
+                )
+            return out
+
+        def _patched_ep_dispatch(x, ep_group):
+            if not torch.is_grad_enabled() or ep_group is None or dist.get_world_size(ep_group) == 1:
+                return orig_ep_dispatch(x, ep_group=ep_group)
+            return _DiffEPDispatch.apply(x, ep_group, orig_ep_dispatch, orig_ep_undispatch)
+
+        def _patched_ep_undispatch(x, ep_group):
+            if not torch.is_grad_enabled() or ep_group is None or dist.get_world_size(ep_group) == 1:
+                return orig_ep_undispatch(x, ep_group=ep_group)
+            return _DiffEPUndispatch.apply(x, ep_group, orig_ep_dispatch, orig_ep_undispatch)
+
+        def _patched_mh_moe_op(x, moe_key):
+            if not torch.is_grad_enabled():
+                return orig_mh_moe_op(x, moe_key)
+            moe_module = preview_mod._magi2_moe_registry[moe_key]
+            return moe_module._forward_impl(x)
+
+        def _patched_flash_forward(self, x_heads, topk_probs, topk_indices):
+            gather_ids, probs, expert_offsets = preview_mod._mh_moe_global_sort(
+                topk_probs=topk_probs,
+                topk_indices=topk_indices,
+                num_experts=self.num_experts,
+            )
+            if not torch.is_grad_enabled():
+                return orig_mh_moe_fwd(
+                    x=x_heads,
+                    gather_ids=gather_ids,
+                    probs=probs,
+                    expert_offsets=expert_offsets,
+                    W_gate=self.W_gate,
+                    W_up=self.W_up,
+                    W_down=self.W_down,
+                )
+            return _DifferentiableMHMoEFwd.apply(
+                x_heads, probs, gather_ids, expert_offsets, self.W_gate, self.W_up, self.W_down, orig_mh_moe_fwd
+            )
+
+        def _patched_route(self, x_heads):
+            num_heads = x_heads.size(1)
+            gate_w = self.gate
+            router_lora = getattr(self, "f1_router_lora", None)
+            if router_lora is not None:
+                dg = router_lora.delta_gate()
+                if dg is not None:
+                    gate_w = gate_w + dg
+            gate = gate_w.view(num_heads, self.num_experts, self.d_head).float()
+            router_logits = torch.einsum("shd,hed->hse", x_heads.float(), gate)
+            expert_bias = self.router.expert_bias.view(num_heads, self.num_experts)
+            if not torch.is_grad_enabled():
+                topk_probs, topk_indices = preview_mod._mh_moe_compute_topk(
+                    router_logits=router_logits,
+                    top_k=self.topk,
+                    score_func=self.config.score_func,
+                    expert_bias=expert_bias,
+                    route_norm=self.config.route_norm,
+                )
+                return topk_probs * self.config.route_scale, topk_indices
+
+            # Differentiable top-k sigmoid/softmax routing matching upstream _mh_moe_compute_topk
+            if self.config.score_func == "sigmoid":
+                scores = torch.sigmoid(router_logits)
+            else:
+                scores = torch.softmax(router_logits, dim=-1)
+            scores_for_choice = scores + expert_bias.unsqueeze(1)
+            _, topk_indices = torch.topk(scores_for_choice, k=self.topk, dim=-1, sorted=False)
+            topk_probs = torch.gather(scores, dim=-1, index=topk_indices)
+            if self.config.route_norm:
+                topk_probs = topk_probs / (topk_probs.sum(dim=-1, keepdim=True) + 1e-20)
+            return topk_probs * self.config.route_scale, topk_indices
+
+        preview_mod.magi2_fa3_with_sink_cp = _patched_fa_cp
+        preview_mod.ep_dispatch = _patched_ep_dispatch
+        preview_mod.ep_undispatch = _patched_ep_undispatch
+        preview_mod.magi2_mh_moe = _patched_mh_moe_op
+        preview_mod.CoreMultiHeadMoE._flash_forward = _patched_flash_forward
+        preview_mod.CoreMultiHeadMoE._route = _patched_route
+        preview_mod._f1_train_autograd_patched = True
+
+    # 3. Wrap each TransformerLayer with non-reentrant gradient checkpointing when grad is enabled
+    if enable_grad_ckpt:
+        for layer in getattr(model, "layers", []):
+            if getattr(layer, "_f1_ckpt_wrapped", False):
+                continue
+            orig_fwd = layer.forward
+
+            def _make_ckpt_fwd(fn):
+                def _wrapped(*args, **kwargs):
+                    if torch.is_grad_enabled():
+                        return checkpoint(lambda *a: fn(*a, **kwargs), *args, use_reentrant=False)
+                    return fn(*args, **kwargs)
+                return _wrapped
+
+            layer.forward = _make_ckpt_fwd(orig_fwd)  # type: ignore[assignment]
+            layer._f1_ckpt_wrapped = True
+
+
+def attach_shared_base_lora(
+    model: nn.Module,
+    cfg: Optional[SharedBaseLoRAConfig] = None,
+    install_autograd_patches: bool = True,
+) -> SharedBaseLoRAController:
+    """Freeze base 114B weights and inject 3 switchable LoRA banks (high/low/critic)."""
+    cfg = cfg or SharedBaseLoRAConfig()
+    state = SharedBaseModeState(mode="off")
+    ctrl = SharedBaseLoRAController(model=model, state=state, cfg=cfg)
+
+    for p in model.parameters():
+        p.requires_grad_(False)
+
+    def _wrap_attr(parent: nn.Module, attr: str, prefix: str) -> None:
+        mod = getattr(parent, attr, None)
+        if mod is None or isinstance(mod, GroupedLoRALinear):
+            return
+        wrapped = GroupedLoRALinear(
+            base=mod,
+            state=state,
+            rank=cfg.student_rank,
+            alpha=cfg.alpha,
+            critic_rank=cfg.critic_rank,
+        )
+        setattr(parent, attr, wrapped)
+        ctrl.wrapped_modules.append(f"{prefix}.{attr}")
+
+    # 1. PreAdapter & PostAdapter (video + audio I/O & time conditioning)
+    if cfg.adapt_io_adapters:
+        pre = getattr(model, "pre_adapter", None)
+        if pre is not None:
+            for attr in ("video_embedder", "audio_embedder"):
+                _wrap_attr(pre, attr, "pre_adapter")
+        post = getattr(model, "post_adapter", None)
+        if post is not None:
+            for attr in ("final_linear_video", "final_linear_audio"):
+                _wrap_attr(post, attr, "post_adapter")
+
+    # 2. All 40 TransformerLayers (Attention + MoE split/merge/shared/modality + Routers + Dense MLP)
+    for idx, layer in enumerate(getattr(model, "layers", [])):
+        if cfg.adapt_attention and hasattr(layer, "attention"):
+            for attr in ("linear_qkv", "linear_proj", "linear_g"):
+                _wrap_attr(layer.attention, attr, f"layers.{idx}.attention")
+
+        mlp = getattr(layer, "mlp", None)
+        if mlp is not None:
+            if hasattr(mlp, "moe_mlp"):
+                if cfg.adapt_moe_split_merge:
+                    for attr in ("split_linear", "merge_linear"):
+                        _wrap_attr(mlp, attr, f"layers.{idx}.mlp")
+                if cfg.adapt_shared_experts:
+                    for attr in (
+                        "shared_expert_fc1",
+                        "shared_expert_fc2",
+                        "modality_specific_shared_expert_fc1",
+                        "modality_specific_shared_expert_fc2",
+                    ):
+                        _wrap_attr(mlp, attr, f"layers.{idx}.mlp")
+                if cfg.adapt_routers and getattr(mlp.moe_mlp, "has_real_moe_heads", True):
+                    gate_p = mlp.moe_mlp.gate
+                    mlp.moe_mlp.f1_router_lora = RouterLoRAAdapter(
+                        num_local_experts=gate_p.shape[0],
+                        d_head=gate_p.shape[1],
+                        state=state,
+                        rank=cfg.router_rank,
+                        device=gate_p.device,
+                    )
+                    ctrl.wrapped_modules.append(f"layers.{idx}.mlp.moe_mlp.gate")
+            elif cfg.adapt_dense_mlp:
+                for attr in ("fc1", "fc2"):
+                    _wrap_attr(mlp, attr, f"layers.{idx}.mlp")
+
+    if install_autograd_patches:
+        install_magi2_training_autograd_patches(model, enable_grad_ckpt=cfg.enable_grad_checkpointing)
+
+    return ctrl
+
+
+# -----------------------------------------------------------------------------
+# Flow-Matching ODE Warm-Start (W1-T6) & Phased-DMD2 (W2-T1) Loss Primitives
+# -----------------------------------------------------------------------------
+
+
+def flow_ode_warmstart_loss(
+    v_pred_video: torch.Tensor,
+    v_pred_audio: torch.Tensor,
+    x0_video: torch.Tensor,
+    x1_video: torch.Tensor,
+    x0_audio: torch.Tensor,
+    x1_audio: torch.Tensor,
+    lambda_audio: float = 1.5,
+) -> tuple[torch.Tensor, dict[str, float]]:
+    """Rectified-flow velocity matching loss against CFG-guided Teacher (x_1 -> x_0) pair.
+
+    With linear interpolation ``x_t = (1 - t) * x_0 + t * x_1``, target velocity is
+    ``v_target = x_1 - x_0`` (identical to MAGI-2's FlowUniPC convention).
+    """
+    target_v = (x1_video - x0_video).float()
+    target_a = (x1_audio - x0_audio).float()
+    loss_v = F.mse_loss(v_pred_video.float(), target_v)
+    loss_a = F.mse_loss(v_pred_audio.float(), target_a)
+    total = loss_v + float(lambda_audio) * loss_a
+    return total, {
+        "loss_total": round(float(total.item()), 6),
+        "loss_video": round(float(loss_v.item()), 6),
+        "loss_audio": round(float(loss_a.item()), 6),
+    }
+
+
+def dmd2_surrogate_loss(
+    x0_hat_video: torch.Tensor,
+    x0_hat_audio: torch.Tensor,
+    v_real_video: torch.Tensor,
+    v_fake_video: torch.Tensor,
+    v_real_audio: torch.Tensor,
+    v_fake_audio: torch.Tensor,
+    lambda_audio: float = 1.5,
+) -> tuple[torch.Tensor, dict[str, float]]:
+    """Exact stop-grad DMD2 score-difference surrogate loss (gradient = (v_fake - v_real) / norm).
+
+    Minimizing ``0.5 * ||x0_hat - stop_grad(x0_hat - grad_dir)||^2`` produces exact analytical
+    gradient ``dL/dx0_hat = grad_dir`` normalized by mean absolute velocity magnitude for stability.
+    """
+    with torch.no_grad():
+        # In rectified flow x_t = (1-t)x_0 + t*eps, x0 = x_t - t*v => s_real - s_fake ~ (v_fake - v_real)
+        diff_v = (v_real_video - v_fake_video).float()
+        norm_v = diff_v.abs().mean().clamp_min(1e-4)
+        grad_v = diff_v / norm_v
+
+        diff_a = (v_real_audio - v_fake_audio).float()
+        norm_a = diff_a.abs().mean().clamp_min(1e-4)
+        grad_a = diff_a / norm_a
+
+        target_v = x0_hat_video.detach().float() - grad_v
+        target_a = x0_hat_audio.detach().float() - grad_a
+
+    loss_v = 0.5 * F.mse_loss(x0_hat_video.float(), target_v)
+    loss_a = 0.5 * F.mse_loss(x0_hat_audio.float(), target_a)
+    total = loss_v + float(lambda_audio) * loss_a
+    return total, {
+        "dmd2_loss_total": round(float(total.item()), 6),
+        "dmd2_grad_norm_v": round(float(norm_v.item()), 6),
+        "dmd2_grad_norm_a": round(float(norm_a.item()), 6),
+    }

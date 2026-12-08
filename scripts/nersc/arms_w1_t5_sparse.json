@@ -1,0 +1,64 @@
+[
+  {
+    "name": "sparse_ap_69pct",
+    "steps": 50,
+    "refiner_steps": 5,
+    "cfg_drop_t": 0.0,
+    "teacache_thresh": 0.0,
+    "sparse_mode": "audio_preserving",
+    "sparse_rt": 4,
+    "sparse_rh": 2,
+    "sparse_rw": 3,
+    "full_same_t_tile": true,
+    "radial_decay": true
+  },
+  {
+    "name": "sparse_ap_79pct",
+    "steps": 50,
+    "refiner_steps": 5,
+    "cfg_drop_t": 0.0,
+    "teacache_thresh": 0.0,
+    "sparse_mode": "audio_preserving",
+    "sparse_rt": 3,
+    "sparse_rh": 1,
+    "sparse_rw": 2,
+    "full_same_t_tile": true,
+    "radial_decay": true
+  },
+  {
+    "name": "sparse_ap_85pct",
+    "steps": 50,
+    "refiner_steps": 5,
+    "cfg_drop_t": 0.0,
+    "teacache_thresh": 0.0,
+    "sparse_mode": "audio_preserving",
+    "sparse_rt": 2,
+    "sparse_rh": 1,
+    "sparse_rw": 2,
+    "full_same_t_tile": false,
+    "radial_decay": true
+  },
+  {
+    "name": "sparse_naive_79pct",
+    "steps": 50,
+    "refiner_steps": 5,
+    "cfg_drop_t": 0.0,
+    "teacache_thresh": 0.0,
+    "sparse_mode": "naive_video",
+    "sparse_rt": 3,
+    "sparse_rh": 1,
+    "sparse_rw": 2,
+    "full_same_t_tile": true,
+    "radial_decay": true,
+    "naive_audio_t_radius": 1
+  },
+  {
+    "name": "refiner_rad111",
+    "steps": 50,
+    "refiner_steps": 5,
+    "cfg_drop_t": 0.0,
+    "teacache_thresh": 0.0,
+    "sparse_mode": "none",
+    "refiner_radius": "1,1,1"
+  }
+]

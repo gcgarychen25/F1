@@ -1,0 +1,42 @@
+[
+  {
+    "name": "steps100_ref",
+    "steps": 100,
+    "refiner_steps": 5,
+    "cfg_drop_t": 0.0,
+    "teacache_thresh": 0.0,
+    "sparse_mode": "none"
+  },
+  {
+    "name": "steps50",
+    "steps": 50,
+    "refiner_steps": 5,
+    "cfg_drop_t": 0.0,
+    "teacache_thresh": 0.0,
+    "sparse_mode": "none"
+  },
+  {
+    "name": "steps35",
+    "steps": 35,
+    "refiner_steps": 5,
+    "cfg_drop_t": 0.0,
+    "teacache_thresh": 0.0,
+    "sparse_mode": "none"
+  },
+  {
+    "name": "steps25",
+    "steps": 25,
+    "refiner_steps": 5,
+    "cfg_drop_t": 0.0,
+    "teacache_thresh": 0.0,
+    "sparse_mode": "none"
+  },
+  {
+    "name": "steps50_cfgdrop350",
+    "steps": 50,
+    "refiner_steps": 5,
+    "cfg_drop_t": 350.0,
+    "teacache_thresh": 0.0,
+    "sparse_mode": "none"
+  }
+]

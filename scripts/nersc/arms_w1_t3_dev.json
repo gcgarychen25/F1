@@ -1,0 +1,11 @@
+[
+  {
+    "name": "teacache012_cfgdrop350_50step",
+    "steps": 50,
+    "refiner_steps": 5,
+    "cfg_drop_t": 350.0,
+    "teacache_thresh": 0.12,
+    "teacache_max_skip": 2,
+    "sparse_mode": "none"
+  }
+]
