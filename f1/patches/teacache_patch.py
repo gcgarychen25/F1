@@ -227,7 +227,7 @@ def install_sampler_acceleration(
             )
 
             if drop_cfg:
-                active_ctrl.steps_cfg_dropped_b1 += 1
+                active_ctrl.steps_cfg_dropped += 1
                 model_input_b1 = _slice_model_input_cond_only(model_input)
                 model_pred = self.forward(model_input_b1)
                 cfg_video = model_pred[0][0:1] if model_pred[0].numel() > 0 else None
