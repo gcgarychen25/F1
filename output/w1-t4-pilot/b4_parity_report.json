@@ -1,0 +1,105 @@
+{
+  "ref_arm": "parity_p1_b2",
+  "cand_arm": "parity_p2_b4",
+  "samples": {
+    "train_00000": {
+      "init_noise_exact_v": true,
+      "init_noise_exact_a": true,
+      "video_latent": {
+        "cosine": 0.586973,
+        "mae": 0.675415,
+        "max_abs": 33.470093,
+        "rel_l2": 0.918471
+      },
+      "audio_latent": {
+        "cosine": 0.999321,
+        "mae": 0.029673,
+        "max_abs": 0.386719,
+        "rel_l2": 0.037711
+      },
+      "ref_health": {
+        "video_temporal_std": 0.55439,
+        "video_spatial_std": 1.15238,
+        "audio_rms": 1.09266,
+        "audio_temporal_std": 1.35988
+      },
+      "cand_health": {
+        "video_temporal_std": 1.07598,
+        "video_spatial_std": 1.17655,
+        "audio_rms": 1.10021,
+        "audio_temporal_std": 1.37337
+      },
+      "mid_t": 0.4880000352859497,
+      "mid_video_latent": {
+        "cosine": 0.672816,
+        "mae": 0.350371,
+        "max_abs": 31.37606,
+        "rel_l2": 0.908931
+      },
+      "mid_audio_latent": {
+        "cosine": 0.999392,
+        "mae": 0.01984,
+        "max_abs": 0.222656,
+        "rel_l2": 0.035226
+      }
+    },
+    "train_00001": {
+      "init_noise_exact_v": true,
+      "init_noise_exact_a": true,
+      "video_latent": {
+        "cosine": 0.711088,
+        "mae": 0.588274,
+        "max_abs": 7.203125,
+        "rel_l2": 0.743296
+      },
+      "audio_latent": {
+        "cosine": 0.233202,
+        "mae": 1.828174,
+        "max_abs": 8.304688,
+        "rel_l2": 1.766465
+      },
+      "ref_health": {
+        "video_temporal_std": 0.66962,
+        "video_spatial_std": 1.11214,
+        "audio_rms": 1.27937,
+        "audio_temporal_std": 1.71696
+      },
+      "cand_health": {
+        "video_temporal_std": 0.65561,
+        "video_spatial_std": 1.06,
+        "audio_rms": 2.18507,
+        "audio_temporal_std": 1.41592
+      },
+      "mid_t": 0.4880000352859497,
+      "mid_video_latent": {
+        "cosine": 0.855772,
+        "mae": 0.279918,
+        "max_abs": 3.5625,
+        "rel_l2": 0.530551
+      },
+      "mid_audio_latent": {
+        "cosine": 0.358054,
+        "mae": 1.304381,
+        "max_abs": 7.0625,
+        "rel_l2": 1.798241
+      }
+    }
+  },
+  "parity_p1_b2_timing": {
+    "mean_s_per_trace": 358.545,
+    "times": {
+      "train_00000": 439.07,
+      "train_00001": 278.02
+    },
+    "peak_vram_gb": 51.23
+  },
+  "parity_p2_b4_timing": {
+    "mean_s_per_trace": 275.282,
+    "times": {
+      "train_00000": 275.282,
+      "train_00001": 275.282
+    },
+    "peak_vram_gb": 58.145
+  },
+  "speedup_vs_ref": 1.3025
+}

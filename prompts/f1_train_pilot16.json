@@ -1,0 +1,1358 @@
+[
+  {
+    "sample_id": "train_00000",
+    "index": 0,
+    "category": "visual_dynamics_physics",
+    "seed": 50000,
+    "source_dataset": "MiraData",
+    "source_id": "41445.0",
+    "sub_tag": "youtube, first-person perspectiv",
+    "director_format": "rich",
+    "quality_score": 0.9,
+    "max_cos_to_eval100": 0.1007,
+    "raw_prompt_vision": "An exhilarating water skiing adventure set against a stunning natural backdrop. A person, dressed in a vibrant red life jacket and black shorts, skillfully maneuvers on water skis, pulled by a speeding boat. Throughout the video, the skier exhibits various stunts and poses, showcasing their expertise and confidence on the water. The river, enclosed by towering, smooth sandstone cliffs, adds a dramatic and picturesque setting to the activity. The clear blue sky and the shimmering water complement the earthy tones of the cliffs, enhancing the visual appeal of the video.",
+    "raw_prompt_audio": "Immersive realistic stereo environmental ambience and physical foley matching: An exhilarating water skiing adventure set against a stunning natural backdrop. A person, dressed in a vibrant red life jacket and black shorts, skillfully maneuvers on water skis,",
+    "prompt_json": {
+      "global_layer": {
+        "context": "F1-Train (visual_dynamics_physics | MiraData)",
+        "description": "An exhilarating water skiing adventure set against a stunning natural backdrop. A person, dressed in a vibrant red life jacket and black shorts, skillfully maneuvers on water skis, pulled by a speeding boat. Throughout the video, the skier exhibits various stunts and poses, showcasing their expertise and confidence on the water. The river, enclosed by towering, smooth sandstone cliffs, adds a dramatic and picturesque setting to the activity. The clear blue sky and the shimmering water complement the earthy tones of the cliffs, enhancing the visual appeal of the video Camera motion: The camera is primarily positioned on the boat, facing backward towards the skier, providing a dynamic point of view that captures both the action and the scenic environment. The c.",
+        "aesthetics": {
+          "style": "A vibrant and dynamic visual style, with a focus on action and scenic beauty, enhanced by vivid colors and a clear, high-definition quality that brings the exhi",
+          "mood_atmosphere": "expressive, grounded, physically coherent atmosphere",
+          "color_scheme": "balanced natural color palette with realistic contrast"
+        },
+        "audio_baseline": {
+          "ambience": "Immersive realistic stereo environmental ambience and physical foley matching: An exhilarating water skiing adventure set against a stunning natural backdrop. A person, dressed in a vibrant red life jacket and black shorts, skillfully maneuvers on water skis,",
+          "dialogue": {
+            "language": "",
+            "speaker_tags": []
+          }
+        },
+        "video_metadata": {
+          "duration": 10.0,
+          "aspect_ratio": "16:9"
+        },
+        "alive_subjects_static": [
+          {
+            "subject_id": "Subject_1",
+            "description": "A water skier, is seen holding onto a tow rope attached to a moving boat. Initially, the skier maintains a basic upright stance, focusing on balancing as the boat gains speed. As t",
+            "position": "foreground center-frame",
+            "orientation": "natural dynamic framing",
+            "visual_attributes": {
+              "gender": "unspecified",
+              "age_group": "adult"
+            }
+          }
+        ]
+      },
+      "dynamic_layer": {
+        "timeline_segments": [
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:00.0-00:05.0",
+              "segment_description": "An exhilarating water skiing adventure set against a stunning natural backdrop. A person, dressed in a vibrant red life jacket and black shorts, skillfully maneuvers on water skis, pulled by a speeding boat. Throughout the video, the skier exhibits various stunts and poses, showcasing their expertise and confidence on the water."
+            },
+            "audio": {
+              "dialogue_lines": []
+            },
+            "alive_subjects": [
+              {
+                "subject_id": "Subject_1",
+                "action": {
+                  "primary_action": "An exhilarating water skiing adventure set against a stunning natural backdrop. A person, dressed in a vibrant red life jacket and black sho",
+                  "interaction": "direct synchronized audio-visual movement",
+                  "facial_expression": "natural expressive reaction"
+                }
+              }
+            ]
+          },
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:05.0-00:10.0",
+              "segment_description": "The river, enclosed by towering, smooth sandstone cliffs, adds a dramatic and picturesque setting to the activity. The clear blue sky and the shimmering water complement the earthy tones of the cliffs, enhancing the visual appeal of the video Camera motion: The camera is primarily positioned on the boat, facing backward towards the skier, providing a dynamic point of view that captures both the action and the scenic environment. The c."
+            },
+            "audio": {
+              "dialogue_lines": []
+            },
+            "alive_subjects": [
+              {
+                "subject_id": "Subject_1",
+                "action": {
+                  "primary_action": "The river, enclosed by towering, smooth sandstone cliffs, adds a dramatic and picturesque setting to the activity. The clear blue sky and th",
+                  "interaction": "continuous physical interaction with environment",
+                  "facial_expression": "steady natural expression"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "reference_layer": []
+    }
+  },
+  {
+    "sample_id": "train_00001",
+    "index": 1,
+    "category": "speech_lipsync_dialogue",
+    "seed": 50001,
+    "source_dataset": "JavisBench",
+    "source_id": "GQcaz6h6D9o_scene-0",
+    "sub_tag": "Camera Shooting|Ambient Sounds,Musical Sounds,Sp",
+    "director_format": "rich",
+    "quality_score": 0.6462,
+    "max_cos_to_eval100": 0.1249,
+    "raw_prompt_vision": "A woman is sitting on a green bench in a busy street. She has curly hair and is wearing a colorful top and an orange skirt. She is playing a guitar and singing into a microphone. There are other people around, some walking and some sitting. There are buildings in the background and trees lining the street. There's also a sign that says 'The Central Place' on a building.",
+    "raw_prompt_audio": "A woman is singing and playing the guitar. There is background noise of people walking and talking in the busy street.",
+    "prompt_json": {
+      "global_layer": {
+        "context": "F1-Train (speech_lipsync_dialogue | JavisBench)",
+        "description": "A woman is sitting on a green bench in a busy street. She has curly hair and is wearing a colorful top and an orange skirt. She is playing a guitar and singing into a microphone. There are other people around, some walking and some sitting. There are buildings in the background and trees lining the street. There's also a sign that says 'The Central Place' on a building.",
+        "aesthetics": {
+          "style": "naturalistic 1080p live-action cinematography, crisp lighting and realistic textures",
+          "mood_atmosphere": "expressive, grounded, physically coherent atmosphere",
+          "color_scheme": "balanced natural color palette with realistic contrast"
+        },
+        "audio_baseline": {
+          "ambience": "A woman is singing and playing the guitar. There is background noise of people walking and talking in the busy street.",
+          "dialogue": {
+            "language": "English",
+            "speaker_tags": [
+              "Speaker_1"
+            ]
+          }
+        },
+        "video_metadata": {
+          "duration": 10.0,
+          "aspect_ratio": "16:9"
+        },
+        "alive_subjects_static": [
+          {
+            "subject_id": "Speaker_1",
+            "description": "A woman is sitting on a green bench in a busy street. She has curly hair and is wearing a colorful top and an orange skirt. She is playing a guitar and singing into a microphone.",
+            "position": "foreground center-frame",
+            "orientation": "facing camera",
+            "visual_attributes": {
+              "gender": "female",
+              "age_group": "adult"
+            }
+          }
+        ]
+      },
+      "dynamic_layer": {
+        "timeline_segments": [
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:00.0-00:05.0",
+              "segment_description": "A woman is sitting on a green bench in a busy street. She has curly hair and is wearing a colorful top and an orange skirt. She is playing a guitar and singing into a microphone."
+            },
+            "audio": {
+              "dialogue_lines": [
+                {
+                  "speaker": "Speaker_1",
+                  "text": "Breaking developments from the summit this morning as delegates finalize the new agreement.",
+                  "timestamp": "00:00.5-00:04.8"
+                }
+              ]
+            },
+            "alive_subjects": [
+              {
+                "subject_id": "Speaker_1",
+                "action": {
+                  "primary_action": "speaking clearly on camera with natural gestures",
+                  "interaction": "direct synchronized audio-visual movement",
+                  "facial_expression": "engaged, expressive, natural lip movement"
+                }
+              }
+            ]
+          },
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:05.0-00:10.0",
+              "segment_description": "There are other people around, some walking and some sitting. There are buildings in the background and trees lining the street. There's also a sign that says 'The Central Place' on a building."
+            },
+            "audio": {
+              "dialogue_lines": [
+                {
+                  "speaker": "Speaker_1",
+                  "text": "We will bring you live reactions from analysts as soon as the press briefing concludes.",
+                  "timestamp": "00:05.2-00:09.5"
+                }
+              ]
+            },
+            "alive_subjects": [
+              {
+                "subject_id": "Speaker_1",
+                "action": {
+                  "primary_action": "continuing natural speech and subtle head motion",
+                  "interaction": "continuous physical interaction with environment",
+                  "facial_expression": "consistent natural expression and clear articulation"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "reference_layer": []
+    }
+  },
+  {
+    "sample_id": "train_00002",
+    "index": 2,
+    "category": "foley_event_sync",
+    "seed": 50002,
+    "source_dataset": "JavisBench",
+    "source_id": "qc85lVZaMOc_scene-3",
+    "sub_tag": "3D Animation|Mechanical Sounds",
+    "director_format": "rich",
+    "quality_score": 0.5783,
+    "max_cos_to_eval100": 0.1097,
+    "raw_prompt_vision": "A Lego scene with a character holding a green lightsaber. The character is in a dark, industrial-looking environment with green lighting. There are other Lego figures in the background, some of which are also holding weapons.",
+    "raw_prompt_audio": "There is a sound effect that resembles a gunshot or some kind of explosion.",
+    "prompt_json": {
+      "global_layer": {
+        "context": "F1-Train (foley_event_sync | JavisBench)",
+        "description": "A Lego scene with a character holding a green lightsaber. The character is in a dark, industrial-looking environment with green lighting. There are other Lego figures in the background, some of which are also holding weapons.",
+        "aesthetics": {
+          "style": "3D animation",
+          "mood_atmosphere": "expressive, grounded, physically coherent atmosphere",
+          "color_scheme": "balanced natural color palette with realistic contrast"
+        },
+        "audio_baseline": {
+          "ambience": "There is a sound effect that resembles a gunshot or some kind of explosion.",
+          "dialogue": {
+            "language": "",
+            "speaker_tags": []
+          }
+        },
+        "video_metadata": {
+          "duration": 10.0,
+          "aspect_ratio": "16:9"
+        },
+        "objects_static": [
+          {
+            "object_id": "Primary_Element_1",
+            "description": "A Lego scene with a character holding a green lightsaber.",
+            "shape_and_color": "natural physical form and realistic material detail",
+            "position": "central visual focus"
+          }
+        ]
+      },
+      "dynamic_layer": {
+        "timeline_segments": [
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:00.0-00:05.0",
+              "segment_description": "A Lego scene with a character holding a green lightsaber."
+            },
+            "audio": {
+              "dialogue_lines": []
+            },
+            "objects": [
+              {
+                "object_id": "Primary_Element_1",
+                "dynamic_state": {
+                  "state_change": "A Lego scene with a character holding a green lightsaber.",
+                  "motion_detail": "smooth continuous physical motion"
+                }
+              }
+            ]
+          },
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:05.0-00:10.0",
+              "segment_description": "The character is in a dark, industrial-looking environment with green lighting. There are other Lego figures in the background, some of which are also holding weapons."
+            },
+            "audio": {
+              "dialogue_lines": []
+            },
+            "objects": [
+              {
+                "object_id": "Primary_Element_1",
+                "dynamic_state": {
+                  "state_change": "The character is in a dark, industrial-looking environment with green lighting. There are other Lego figures in the background, some of whic",
+                  "motion_detail": "sustained coherent motion and realistic acoustic-physical response"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "reference_layer": []
+    }
+  },
+  {
+    "sample_id": "train_00003",
+    "index": 3,
+    "category": "music_rhythm_ambience",
+    "seed": 50003,
+    "source_dataset": "JavisBench",
+    "source_id": "1Firv-FtV3g_scene-2",
+    "sub_tag": "Camera Shooting|Musical Sounds",
+    "director_format": "compact",
+    "quality_score": 0.8522,
+    "max_cos_to_eval100": 0.092,
+    "raw_prompt_vision": "A modern building with a glass facade and balconies. There are some trees and a road in front of the building. There are also some banners and signs on the building. The sky is blue with some clouds.",
+    "raw_prompt_audio": "There is music playing in the background.",
+    "prompt_json": {
+      "global_layer": {
+        "context": "F1-Train (music_rhythm_ambience | JavisBench)",
+        "description": "A modern building with a glass facade and balconies. There are some trees and a road in front of the building. There are also some banners and signs on the building. The sky is blue with some clouds.",
+        "aesthetics": {
+          "style": "naturalistic 1080p live-action cinematography, crisp lighting and realistic textures",
+          "mood_atmosphere": "expressive, grounded, physically coherent atmosphere"
+        },
+        "audio_baseline": {
+          "ambience": "There is music playing in the background.",
+          "dialogue": {
+            "language": "",
+            "speaker_tags": []
+          }
+        },
+        "video_metadata": {
+          "duration": 10.0,
+          "aspect_ratio": "16:9"
+        }
+      },
+      "dynamic_layer": {
+        "timeline_segments": [
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:00.0-00:05.0",
+              "segment_description": "A modern building with a glass facade and balconies. There are some trees and a road in front of the building."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          },
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:05.0-00:10.0",
+              "segment_description": "There are also some banners and signs on the building. The sky is blue with some clouds."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          }
+        ]
+      },
+      "reference_layer": []
+    }
+  },
+  {
+    "sample_id": "train_00004",
+    "index": 4,
+    "category": "visual_dynamics_physics",
+    "seed": 50004,
+    "source_dataset": "OpenVidHD",
+    "source_id": "3XUCYXwBmRY_19_74to408.mp4",
+    "sub_tag": "cam_zoom_out",
+    "director_format": "rich",
+    "quality_score": 0.7154,
+    "max_cos_to_eval100": 0.1317,
+    "raw_prompt_vision": "A person stirring a green smoothie in a glass jar. The jar is placed on a wooden table. The smoothie is a vibrant green color, suggesting it might contain ingredients like spinach or kale. The person is using a clear straw to stir the smoothie, which is a common way to mix beverages. The background is blurred, but it appears to be a kitchen setting, indicating that the smoothie was likely prepared at home. The video is likely part of a series, as indicated by the text \"Day 6\" in the bottom right corner. This suggests that the person is documenting their daily smoothie routine, possibly as part of a health or wellness challenge. The style of the video is casual and personal, with a focus on the smoothie and the action of stirring it.",
+    "raw_prompt_audio": "Natural realistic environmental ambient sound and subtle foley matching the scene: A person stirring a green smoothie in a glass jar. The jar is placed on a wooden table. The smoothie is a vibrant green color, suggesting it might contain ingredients like spinach ",
+    "prompt_json": {
+      "global_layer": {
+        "context": "F1-Train (visual_dynamics_physics | OpenVidHD)",
+        "description": "A person stirring a green smoothie in a glass jar. The jar is placed on a wooden table. The smoothie is a vibrant green color, suggesting it might contain ingredients like spinach or kale. The person is using a clear straw to stir the smoothie, which is a common way to mix beverages. The background is blurred, but it appears to be a kitchen setting, indicating that the smoothie was likely prepared at home. The video is likely part of a series, as indicated by the text \"Day 6\" in the bottom right corner. This suggests that the person is documenting their daily smoothie routine, possibly as part of a health or wellness challenge. The style of the video is casual and personal, with a focus on the smoothie and the action of stirring it Camera motion: zoom out.",
+        "aesthetics": {
+          "style": "naturalistic 1080p live-action cinematography, crisp lighting and realistic textures",
+          "mood_atmosphere": "expressive, grounded, physically coherent atmosphere",
+          "color_scheme": "balanced natural color palette with realistic contrast"
+        },
+        "audio_baseline": {
+          "ambience": "Natural realistic environmental ambient sound and subtle foley matching the scene: A person stirring a green smoothie in a glass jar. The jar is placed on a wooden table. The smoothie is a vibrant green color, suggesting it might contain ingredients like spinach",
+          "dialogue": {
+            "language": "",
+            "speaker_tags": []
+          }
+        },
+        "video_metadata": {
+          "duration": 10.0,
+          "aspect_ratio": "16:9"
+        },
+        "alive_subjects_static": [
+          {
+            "subject_id": "Subject_1",
+            "description": "A person stirring a green smoothie in a glass jar. The jar is placed on a wooden table. The smoothie is a vibrant green color, suggesting it might contain ingredients like spinach ",
+            "position": "foreground center-frame",
+            "orientation": "natural dynamic framing",
+            "visual_attributes": {
+              "gender": "unspecified",
+              "age_group": "adult"
+            }
+          }
+        ]
+      },
+      "dynamic_layer": {
+        "timeline_segments": [
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:00.0-00:05.0",
+              "segment_description": "A person stirring a green smoothie in a glass jar. The jar is placed on a wooden table. The smoothie is a vibrant green color, suggesting it might contain ingredients like spinach or kale. The person is using a clear straw to stir the smoothie, which is a common way to mix beverages."
+            },
+            "audio": {
+              "dialogue_lines": []
+            },
+            "alive_subjects": [
+              {
+                "subject_id": "Subject_1",
+                "action": {
+                  "primary_action": "A person stirring a green smoothie in a glass jar. The jar is placed on a wooden table. The smoothie is a vibrant green color, suggesting it",
+                  "interaction": "direct synchronized audio-visual movement",
+                  "facial_expression": "natural expressive reaction"
+                }
+              }
+            ]
+          },
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:05.0-00:10.0",
+              "segment_description": "The background is blurred, but it appears to be a kitchen setting, indicating that the smoothie was likely prepared at home. The video is likely part of a series, as indicated by the text \"Day 6\" in the bottom right corner. This suggests that the person is documenting their daily smoothie routine, possibly as part of a health or wellness challenge. The style of the video is casual and personal, with a focus on the smoothie and the action of stirring it Camera motion: zoom out."
+            },
+            "audio": {
+              "dialogue_lines": []
+            },
+            "alive_subjects": [
+              {
+                "subject_id": "Subject_1",
+                "action": {
+                  "primary_action": "The background is blurred, but it appears to be a kitchen setting, indicating that the smoothie was likely prepared at home. The video is li",
+                  "interaction": "continuous physical interaction with environment",
+                  "facial_expression": "steady natural expression"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "reference_layer": []
+    }
+  },
+  {
+    "sample_id": "train_00005",
+    "index": 5,
+    "category": "speech_lipsync_dialogue",
+    "seed": 50005,
+    "source_dataset": "OpenVidHD",
+    "source_id": "5JxN3ELqo9I_3_0to266.mp4",
+    "sub_tag": "speech_cam_static",
+    "director_format": "rich",
+    "quality_score": 0.8078,
+    "max_cos_to_eval100": 0.1619,
+    "raw_prompt_vision": "A man in a workshop, demonstrating a tool or technique. He is wearing a red plaid shirt and has a beard. The workshop is filled with various tools and equipment, including shelves with tools and a workbench. The man is gesturing with his hands, possibly explaining how to use the tool or demonstrating a step in a process. The style of the video is instructional, with a focus on the man and his actions. The background is filled with the tools and equipment, creating a sense of a busy and productive workspace. The lighting is bright, highlighting the man and the tools. The video is likely intended for an audience interested in learning about tools or techniques related to the workshop environment.",
+    "raw_prompt_audio": "Clear natural human speech synchronized with subtle room or environmental ambience.",
+    "prompt_json": {
+      "global_layer": {
+        "context": "F1-Train (speech_lipsync_dialogue | OpenVidHD)",
+        "description": "A man in a workshop, demonstrating a tool or technique. He is wearing a red plaid shirt and has a beard. The workshop is filled with various tools and equipment, including shelves with tools and a workbench. The man is gesturing with his hands, possibly explaining how to use the tool or demonstrating a step in a process. The style of the video is instructional, with a focus on the man and his actions. The background is filled with the tools and equipment, creating a sense of a busy and productive workspace. The lighting is bright, highlighting the man and the tools. The video is likely intended for an audience interested in learning about tools or techniques related to the workshop environment.",
+        "aesthetics": {
+          "style": "naturalistic 1080p live-action cinematography, crisp lighting and realistic textures",
+          "mood_atmosphere": "expressive, grounded, physically coherent atmosphere",
+          "color_scheme": "balanced natural color palette with realistic contrast"
+        },
+        "audio_baseline": {
+          "ambience": "Clear natural human speech synchronized with subtle room or environmental ambience.",
+          "dialogue": {
+            "language": "English",
+            "speaker_tags": [
+              "Speaker_1"
+            ]
+          }
+        },
+        "video_metadata": {
+          "duration": 10.0,
+          "aspect_ratio": "16:9"
+        },
+        "alive_subjects_static": [
+          {
+            "subject_id": "Speaker_1",
+            "description": "A man in a workshop, demonstrating a tool or technique. He is wearing a red plaid shirt and has a beard. The workshop is filled with various tools and equipment, including shelves ",
+            "position": "foreground center-frame",
+            "orientation": "facing camera",
+            "visual_attributes": {
+              "gender": "male",
+              "age_group": "adult"
+            }
+          }
+        ]
+      },
+      "dynamic_layer": {
+        "timeline_segments": [
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:00.0-00:05.0",
+              "segment_description": "A man in a workshop, demonstrating a tool or technique. He is wearing a red plaid shirt and has a beard. The workshop is filled with various tools and equipment, including shelves with tools and a workbench. The man is gesturing with his hands, possibly explaining how to use the tool or demonstrating a step in a process."
+            },
+            "audio": {
+              "dialogue_lines": [
+                {
+                  "speaker": "Speaker_1",
+                  "text": "Look at the waveform on the monitor as we sweep the frequency upward step by step.",
+                  "timestamp": "00:00.5-00:04.8"
+                }
+              ]
+            },
+            "alive_subjects": [
+              {
+                "subject_id": "Speaker_1",
+                "action": {
+                  "primary_action": "speaking clearly on camera with natural gestures",
+                  "interaction": "direct synchronized audio-visual movement",
+                  "facial_expression": "engaged, expressive, natural lip movement"
+                }
+              }
+            ]
+          },
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:05.0-00:10.0",
+              "segment_description": "The style of the video is instructional, with a focus on the man and his actions. The background is filled with the tools and equipment, creating a sense of a busy and productive workspace. The lighting is bright, highlighting the man and the tools. The video is likely intended for an audience interested in learning about tools or techniques related to the workshop environment."
+            },
+            "audio": {
+              "dialogue_lines": [
+                {
+                  "speaker": "Speaker_1",
+                  "text": "Right at the resonance peak, the vibration amplitude jumps cleanly across every channel.",
+                  "timestamp": "00:05.2-00:09.5"
+                }
+              ]
+            },
+            "alive_subjects": [
+              {
+                "subject_id": "Speaker_1",
+                "action": {
+                  "primary_action": "continuing natural speech and subtle head motion",
+                  "interaction": "continuous physical interaction with environment",
+                  "facial_expression": "consistent natural expression and clear articulation"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "reference_layer": []
+    }
+  },
+  {
+    "sample_id": "train_00006",
+    "index": 6,
+    "category": "foley_event_sync",
+    "seed": 50006,
+    "source_dataset": "TAVGBench",
+    "source_id": "2Y0cguKcb44_60000_70000.mp4",
+    "sub_tag": "tavg_foley_10s",
+    "director_format": "rich",
+    "quality_score": 0.96,
+    "max_cos_to_eval100": 0.1153,
+    "raw_prompt_vision": "The sound of a car engine starting can be heard, followed by the sound of it turning off. A close-up shot of the dashboard in a car shows the speedometer and other gauges, with the speedometer prominently displayed in the center. Various other gauges and indicators surround it, with the interior of the car visible, showcasing the steering wheel and control buttons. The dashboard appears to be well-lit and in good condition.",
+    "raw_prompt_audio": "The sound of a car engine starting can be heard, followed by the sound of it turning off. A close-up shot of the dashboard in a car shows the speedometer and other gauges, with the speedometer prominently displayed in the center. Various other gauges and indicators surround it, with the interior of the car visible, showcasing the steering wheel and control buttons. The dashboard appears to be well-lit and in good condition.",
+    "prompt_json": {
+      "global_layer": {
+        "context": "F1-Train (foley_event_sync | TAVGBench)",
+        "description": "The sound of a car engine starting can be heard, followed by the sound of it turning off. A close-up shot of the dashboard in a car shows the speedometer and other gauges, with the speedometer prominently displayed in the center. Various other gauges and indicators surround it, with the interior of the car visible, showcasing the steering wheel and control buttons. The dashboard appears to be well-lit and in good condition.",
+        "aesthetics": {
+          "style": "naturalistic 1080p live-action cinematography, crisp lighting and realistic textures",
+          "mood_atmosphere": "expressive, grounded, physically coherent atmosphere",
+          "color_scheme": "balanced natural color palette with realistic contrast"
+        },
+        "audio_baseline": {
+          "ambience": "The sound of a car engine starting can be heard, followed by the sound of it turning off. A close-up shot of the dashboard in a car shows the speedometer and other gauges, with the speedometer prominently displayed in the center. Various other gauges and indicators surround it, with the interior of the car visible, showcasing the steering wheel and control buttons. The dashboard appears to be well-lit and in good condition.",
+          "dialogue": {
+            "language": "",
+            "speaker_tags": []
+          }
+        },
+        "video_metadata": {
+          "duration": 10.0,
+          "aspect_ratio": "16:9"
+        },
+        "objects_static": [
+          {
+            "object_id": "Primary_Element_1",
+            "description": "The sound of a car engine starting can be heard, followed by the sound of it turning off. A close-up shot of the dashboard in a car shows the speedometer and ot",
+            "shape_and_color": "natural physical form and realistic material detail",
+            "position": "central visual focus"
+          }
+        ]
+      },
+      "dynamic_layer": {
+        "timeline_segments": [
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:00.0-00:05.0",
+              "segment_description": "The sound of a car engine starting can be heard, followed by the sound of it turning off. A close-up shot of the dashboard in a car shows the speedometer and other gauges, with the speedometer prominently displayed in the center."
+            },
+            "audio": {
+              "dialogue_lines": []
+            },
+            "objects": [
+              {
+                "object_id": "Primary_Element_1",
+                "dynamic_state": {
+                  "state_change": "The sound of a car engine starting can be heard, followed by the sound of it turning off. A close-up shot of the dashboard in a car shows th",
+                  "motion_detail": "smooth continuous physical motion"
+                }
+              }
+            ]
+          },
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:05.0-00:10.0",
+              "segment_description": "Various other gauges and indicators surround it, with the interior of the car visible, showcasing the steering wheel and control buttons. The dashboard appears to be well-lit and in good condition."
+            },
+            "audio": {
+              "dialogue_lines": []
+            },
+            "objects": [
+              {
+                "object_id": "Primary_Element_1",
+                "dynamic_state": {
+                  "state_change": "Various other gauges and indicators surround it, with the interior of the car visible, showcasing the steering wheel and control buttons. Th",
+                  "motion_detail": "sustained coherent motion and realistic acoustic-physical response"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "reference_layer": []
+    }
+  },
+  {
+    "sample_id": "train_00007",
+    "index": 7,
+    "category": "music_rhythm_ambience",
+    "seed": 50007,
+    "source_dataset": "TAVGBench",
+    "source_id": "UzvHs6K5HCo_30000_40000.mp4",
+    "sub_tag": "tavg_music_10s",
+    "director_format": "compact",
+    "quality_score": 0.96,
+    "max_cos_to_eval100": 0.1097,
+    "raw_prompt_vision": "As the marching band parades by, the camera captures the enthusiastic crowd gathered together, chanting and clapping along to the rhythm of the music. Among the musicians, the video focuses on a trombone player, capturing their movements and the sound of their instrument as they march in formation with the rest of the band. The camera angle, from the bottom up, provides a prominent view of the trombone player as they passionately perform, adding to the energetic atmosphere of the event.",
+    "raw_prompt_audio": "As the marching band parades by, the camera captures the enthusiastic crowd gathered together, chanting and clapping along to the rhythm of the music. Among the musicians, the video focuses on a trombone player, capturing their movements and the sound of their instrument as they march in formation with the rest of the band. The camera angle, from the bottom up, provides a prominent view of the trombone player as they passionately perform, adding to the energetic atmosphere of the event.",
+    "prompt_json": {
+      "global_layer": {
+        "context": "F1-Train (music_rhythm_ambience | TAVGBench)",
+        "description": "As the marching band parades by, the camera captures the enthusiastic crowd gathered together, chanting and clapping along to the rhythm of the music. Among the musicians, the video focuses on a trombone player, capturing their movements and the sound of their instrument as they march in formation with the rest of the band. The camera angle, from the bottom up, provides a prominent view of the trombone player as they passionately perform, adding to the energetic atmosphere of the event.",
+        "aesthetics": {
+          "style": "naturalistic 1080p live-action cinematography, crisp lighting and realistic textures",
+          "mood_atmosphere": "expressive, grounded, physically coherent atmosphere"
+        },
+        "audio_baseline": {
+          "ambience": "As the marching band parades by, the camera captures the enthusiastic crowd gathered together, chanting and clapping along to the rhythm of the music. Among the musicians, the video focuses on a trombone player, capturing their movements and the sound of their instrument as they march in formation with the rest of the band. The camera angle, from the bottom up, provides a prominent view of the trombone player as they passionately perform, adding to the energetic atmosphere of the event.",
+          "dialogue": {
+            "language": "",
+            "speaker_tags": []
+          }
+        },
+        "video_metadata": {
+          "duration": 10.0,
+          "aspect_ratio": "16:9"
+        }
+      },
+      "dynamic_layer": {
+        "timeline_segments": [
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:00.0-00:05.0",
+              "segment_description": "As the marching band parades by, the camera captures the enthusiastic crowd gathered together, chanting and clapping along to the rhythm of the music."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          },
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:05.0-00:10.0",
+              "segment_description": "Among the musicians, the video focuses on a trombone player, capturing their movements and the sound of their instrument as they march in formation with the rest of the band. The camera angle, from the bottom up, provides a prominent view of the trombone player as they passionately perform, adding to the energetic atmosphere of the event."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          }
+        ]
+      },
+      "reference_layer": []
+    }
+  },
+  {
+    "sample_id": "train_00008",
+    "index": 8,
+    "category": "visual_dynamics_physics",
+    "seed": 50008,
+    "source_dataset": "VidProM",
+    "source_id": "48c42ed3-4d0d-52d2-8284-2a30226508dd",
+    "sub_tag": "user_dynamic_t2v",
+    "director_format": "rich",
+    "quality_score": 0.95,
+    "max_cos_to_eval100": 0.1595,
+    "raw_prompt_vision": "A close-up of the sailor's hands holding a glass bottle with a golden message inside. The golden message glows with an ethereal light, symbolizing hope. A subtle flashback to the lighthouse is shown through a shimmering reflection in the glass.",
+    "raw_prompt_audio": "Natural cinematic stereo ambience and subtle motion sound effects matching: A close-up of the sailor's hands holding a glass bottle with a golden message inside. The golden message glows with an ethereal light, symbolizing hope. A subtle flashback to the l",
+    "prompt_json": {
+      "global_layer": {
+        "context": "F1-Train (visual_dynamics_physics | VidProM)",
+        "description": "A close-up of the sailor's hands holding a glass bottle with a golden message inside. The golden message glows with an ethereal light, symbolizing hope. A subtle flashback to the lighthouse is shown through a shimmering reflection in the glass.",
+        "aesthetics": {
+          "style": "naturalistic 1080p live-action cinematography, crisp lighting and realistic textures",
+          "mood_atmosphere": "expressive, grounded, physically coherent atmosphere",
+          "color_scheme": "balanced natural color palette with realistic contrast"
+        },
+        "audio_baseline": {
+          "ambience": "Natural cinematic stereo ambience and subtle motion sound effects matching: A close-up of the sailor's hands holding a glass bottle with a golden message inside. The golden message glows with an ethereal light, symbolizing hope. A subtle flashback to the l",
+          "dialogue": {
+            "language": "",
+            "speaker_tags": []
+          }
+        },
+        "video_metadata": {
+          "duration": 10.0,
+          "aspect_ratio": "16:9"
+        },
+        "objects_static": [
+          {
+            "object_id": "Primary_Element_1",
+            "description": "A close-up of the sailor's hands holding a glass bottle with a golden message inside.",
+            "shape_and_color": "natural physical form and realistic material detail",
+            "position": "central visual focus"
+          }
+        ]
+      },
+      "dynamic_layer": {
+        "timeline_segments": [
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:00.0-00:05.0",
+              "segment_description": "A close-up of the sailor's hands holding a glass bottle with a golden message inside."
+            },
+            "audio": {
+              "dialogue_lines": []
+            },
+            "objects": [
+              {
+                "object_id": "Primary_Element_1",
+                "dynamic_state": {
+                  "state_change": "A close-up of the sailor's hands holding a glass bottle with a golden message inside.",
+                  "motion_detail": "smooth continuous physical motion"
+                }
+              }
+            ]
+          },
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:05.0-00:10.0",
+              "segment_description": "The golden message glows with an ethereal light, symbolizing hope. A subtle flashback to the lighthouse is shown through a shimmering reflection in the glass."
+            },
+            "audio": {
+              "dialogue_lines": []
+            },
+            "objects": [
+              {
+                "object_id": "Primary_Element_1",
+                "dynamic_state": {
+                  "state_change": "The golden message glows with an ethereal light, symbolizing hope. A subtle flashback to the lighthouse is shown through a shimmering reflec",
+                  "motion_detail": "sustained coherent motion and realistic acoustic-physical response"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "reference_layer": []
+    }
+  },
+  {
+    "sample_id": "train_00009",
+    "index": 9,
+    "category": "speech_lipsync_dialogue",
+    "seed": 50009,
+    "source_dataset": "TAVGBench",
+    "source_id": "P4Nydh8ifUM_30000_40000.mp4",
+    "sub_tag": "tavg_speech_10s",
+    "director_format": "rich",
+    "quality_score": 0.94,
+    "max_cos_to_eval100": 0.1156,
+    "raw_prompt_vision": "The motorcyclist is expertly navigating sharp turns and accelerating down straightaways, with the sound of cars racing around the track and people talking in the background. The rider is racing down a track in front of a large crowd, with spectators cheering and watching the exhilarating race.",
+    "raw_prompt_audio": "The motorcyclist is expertly navigating sharp turns and accelerating down straightaways, with the sound of cars racing around the track and people talking in the background. The rider is racing down a track in front of a large crowd, with spectators cheering and watching the exhilarating race.",
+    "prompt_json": {
+      "global_layer": {
+        "context": "F1-Train (speech_lipsync_dialogue | TAVGBench)",
+        "description": "The motorcyclist is expertly navigating sharp turns and accelerating down straightaways, with the sound of cars racing around the track and people talking in the background. The rider is racing down a track in front of a large crowd, with spectators cheering and watching the exhilarating race.",
+        "aesthetics": {
+          "style": "naturalistic 1080p live-action cinematography, crisp lighting and realistic textures",
+          "mood_atmosphere": "expressive, grounded, physically coherent atmosphere",
+          "color_scheme": "balanced natural color palette with realistic contrast"
+        },
+        "audio_baseline": {
+          "ambience": "The motorcyclist is expertly navigating sharp turns and accelerating down straightaways, with the sound of cars racing around the track and people talking in the background. The rider is racing down a track in front of a large crowd, with spectators cheering and watching the exhilarating race.",
+          "dialogue": {
+            "language": "English",
+            "speaker_tags": [
+              "Speaker_1"
+            ]
+          }
+        },
+        "video_metadata": {
+          "duration": 10.0,
+          "aspect_ratio": "16:9"
+        },
+        "alive_subjects_static": [
+          {
+            "subject_id": "Speaker_1",
+            "description": "The motorcyclist is expertly navigating sharp turns and accelerating down straightaways, with the sound of cars racing around the track and people talking in the background.",
+            "position": "foreground center-frame",
+            "orientation": "facing camera",
+            "visual_attributes": {
+              "gender": "unspecified",
+              "age_group": "adult"
+            }
+          }
+        ]
+      },
+      "dynamic_layer": {
+        "timeline_segments": [
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:00.0-00:05.0",
+              "segment_description": "The motorcyclist is expertly navigating sharp turns and accelerating down straightaways, with the sound of cars racing around the track and people talking in the background."
+            },
+            "audio": {
+              "dialogue_lines": [
+                {
+                  "speaker": "Speaker_1",
+                  "text": "Keep your shoulders relaxed and your gaze focused straight ahead as you settle into your stride.",
+                  "timestamp": "00:00.5-00:04.8"
+                }
+              ]
+            },
+            "alive_subjects": [
+              {
+                "subject_id": "Speaker_1",
+                "action": {
+                  "primary_action": "speaking clearly on camera with natural gestures",
+                  "interaction": "direct synchronized audio-visual movement",
+                  "facial_expression": "engaged, expressive, natural lip movement"
+                }
+              }
+            ]
+          },
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:05.0-00:10.0",
+              "segment_description": "The rider is racing down a track in front of a large crowd, with spectators cheering and watching the exhilarating race."
+            },
+            "audio": {
+              "dialogue_lines": [
+                {
+                  "speaker": "Speaker_1",
+                  "text": "Smooth, steady breathing lets you hold this pace cleanly through the final stretch.",
+                  "timestamp": "00:05.2-00:09.5"
+                }
+              ]
+            },
+            "alive_subjects": [
+              {
+                "subject_id": "Speaker_1",
+                "action": {
+                  "primary_action": "continuing natural speech and subtle head motion",
+                  "interaction": "continuous physical interaction with environment",
+                  "facial_expression": "consistent natural expression and clear articulation"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "reference_layer": []
+    }
+  },
+  {
+    "sample_id": "train_00010",
+    "index": 10,
+    "category": "foley_event_sync",
+    "seed": 50010,
+    "source_dataset": "JavisBench",
+    "source_id": "JPGn2e3bU1w_scene-4",
+    "sub_tag": "2D Animation|Ambient Sounds,Mechanical Sounds",
+    "director_format": "rich",
+    "quality_score": 0.5069,
+    "max_cos_to_eval100": 0.1528,
+    "raw_prompt_vision": "There's a cartoon bear in the foreground. It has a brown body, a yellow snout, and a somewhat sad expression. The bear is standing in front of a cityscape with tall buildings, some green trees, and a cloudy sky.",
+    "raw_prompt_audio": "There are sounds of car horns honking and a car engine running in the background.",
+    "prompt_json": {
+      "global_layer": {
+        "context": "F1-Train (foley_event_sync | JavisBench)",
+        "description": "There's a cartoon bear in the foreground. It has a brown body, a yellow snout, and a somewhat sad expression. The bear is standing in front of a cityscape with tall buildings, some green trees, and a cloudy sky.",
+        "aesthetics": {
+          "style": "2D animation",
+          "mood_atmosphere": "expressive, grounded, physically coherent atmosphere",
+          "color_scheme": "balanced natural color palette with realistic contrast"
+        },
+        "audio_baseline": {
+          "ambience": "There are sounds of car horns honking and a car engine running in the background.",
+          "dialogue": {
+            "language": "",
+            "speaker_tags": []
+          }
+        },
+        "video_metadata": {
+          "duration": 10.0,
+          "aspect_ratio": "16:9"
+        },
+        "objects_static": [
+          {
+            "object_id": "Primary_Element_1",
+            "description": "There's a cartoon bear in the foreground.",
+            "shape_and_color": "natural physical form and realistic material detail",
+            "position": "central visual focus"
+          }
+        ]
+      },
+      "dynamic_layer": {
+        "timeline_segments": [
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:00.0-00:05.0",
+              "segment_description": "There's a cartoon bear in the foreground."
+            },
+            "audio": {
+              "dialogue_lines": []
+            },
+            "objects": [
+              {
+                "object_id": "Primary_Element_1",
+                "dynamic_state": {
+                  "state_change": "There's a cartoon bear in the foreground.",
+                  "motion_detail": "smooth continuous physical motion"
+                }
+              }
+            ]
+          },
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:05.0-00:10.0",
+              "segment_description": "It has a brown body, a yellow snout, and a somewhat sad expression. The bear is standing in front of a cityscape with tall buildings, some green trees, and a cloudy sky."
+            },
+            "audio": {
+              "dialogue_lines": []
+            },
+            "objects": [
+              {
+                "object_id": "Primary_Element_1",
+                "dynamic_state": {
+                  "state_change": "It has a brown body, a yellow snout, and a somewhat sad expression. The bear is standing in front of a cityscape with tall buildings, some g",
+                  "motion_detail": "sustained coherent motion and realistic acoustic-physical response"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "reference_layer": []
+    }
+  },
+  {
+    "sample_id": "train_00011",
+    "index": 11,
+    "category": "music_rhythm_ambience",
+    "seed": 50011,
+    "source_dataset": "JavisBench",
+    "source_id": "fyo8M00UuLc_scene-2",
+    "sub_tag": "Camera Shooting|Musical Sounds",
+    "director_format": "compact",
+    "quality_score": 0.6797,
+    "max_cos_to_eval100": 0.1298,
+    "raw_prompt_vision": "A man is playing a flute. He is wearing a black sweater and glasses. He is standing in front of a music stand with sheet music on it. The background is dark.",
+    "raw_prompt_audio": "A flute is being played, producing a melodic tune.",
+    "prompt_json": {
+      "global_layer": {
+        "context": "F1-Train (music_rhythm_ambience | JavisBench)",
+        "description": "A man is playing a flute. He is wearing a black sweater and glasses. He is standing in front of a music stand with sheet music on it. The background is dark.",
+        "aesthetics": {
+          "style": "naturalistic 1080p live-action cinematography, crisp lighting and realistic textures",
+          "mood_atmosphere": "expressive, grounded, physically coherent atmosphere"
+        },
+        "audio_baseline": {
+          "ambience": "A flute is being played, producing a melodic tune.",
+          "dialogue": {
+            "language": "",
+            "speaker_tags": []
+          }
+        },
+        "video_metadata": {
+          "duration": 10.0,
+          "aspect_ratio": "16:9"
+        }
+      },
+      "dynamic_layer": {
+        "timeline_segments": [
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:00.0-00:05.0",
+              "segment_description": "A man is playing a flute. He is wearing a black sweater and glasses."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          },
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:05.0-00:10.0",
+              "segment_description": "He is standing in front of a music stand with sheet music on it. The background is dark."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          }
+        ]
+      },
+      "reference_layer": []
+    }
+  },
+  {
+    "sample_id": "train_00012",
+    "index": 12,
+    "category": "visual_dynamics_physics",
+    "seed": 50012,
+    "source_dataset": "MiraData",
+    "source_id": "45531.0",
+    "sub_tag": "youtube, first-person perspectiv",
+    "director_format": "rich",
+    "quality_score": 0.9,
+    "max_cos_to_eval100": 0.191,
+    "raw_prompt_vision": "The exhilarating experience of a snowboarder navigating a pristine, snow-covered mountain landscape. The snowboarder, clad in a vibrant yellow and red snowboarding outfit, carves through the fresh powder with skill and agility. The mountainous terrain is dotted with evergreen trees, and the sky above is a mix of blue and white, with clouds hinting at the crispness of the winter air. The snowboarder's movements are fluid and confident, leaving a trail in the snow as they descend the slope.",
+    "raw_prompt_audio": "Immersive realistic stereo environmental ambience and physical foley matching: The exhilarating experience of a snowboarder navigating a pristine, snow-covered mountain landscape. The snowboarder, clad in a vibrant yellow and red snowboarding outfit, carves t",
+    "prompt_json": {
+      "global_layer": {
+        "context": "F1-Train (visual_dynamics_physics | MiraData)",
+        "description": "The exhilarating experience of a snowboarder navigating a pristine, snow-covered mountain landscape. The snowboarder, clad in a vibrant yellow and red snowboarding outfit, carves through the fresh powder with skill and agility. The mountainous terrain is dotted with evergreen trees, and the sky above is a mix of blue and white, with clouds hinting at the crispness of the winter air. The snowboarder's movements are fluid and confident, leaving a trail in the snow as they descend the slope Camera motion: The video frames show a mix of third-person and first-person shots, providing both an observer's perspective and the snowboarder's point of view. The camera smoothly follows the sn.",
+        "aesthetics": {
+          "style": "The visual, photographic, and artistic style of the video is dynamic and immersive, combining wide landscape shots with an intimate first-person perspective tha",
+          "mood_atmosphere": "expressive, grounded, physically coherent atmosphere",
+          "color_scheme": "balanced natural color palette with realistic contrast"
+        },
+        "audio_baseline": {
+          "ambience": "Immersive realistic stereo environmental ambience and physical foley matching: The exhilarating experience of a snowboarder navigating a pristine, snow-covered mountain landscape. The snowboarder, clad in a vibrant yellow and red snowboarding outfit, carves t",
+          "dialogue": {
+            "language": "",
+            "speaker_tags": []
+          }
+        },
+        "video_metadata": {
+          "duration": 10.0,
+          "aspect_ratio": "16:9"
+        },
+        "alive_subjects_static": [
+          {
+            "subject_id": "Subject_1",
+            "description": "A snowboarder, is seen performing a series of dynamic maneuvers on their snowboard. Initially, the snowboarder is captured in a wide shot, carving a turn with a spray of snow in th",
+            "position": "foreground center-frame",
+            "orientation": "natural dynamic framing",
+            "visual_attributes": {
+              "gender": "unspecified",
+              "age_group": "adult"
+            }
+          }
+        ]
+      },
+      "dynamic_layer": {
+        "timeline_segments": [
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:00.0-00:05.0",
+              "segment_description": "The exhilarating experience of a snowboarder navigating a pristine, snow-covered mountain landscape. The snowboarder, clad in a vibrant yellow and red snowboarding outfit, carves through the fresh powder with skill and agility."
+            },
+            "audio": {
+              "dialogue_lines": []
+            },
+            "alive_subjects": [
+              {
+                "subject_id": "Subject_1",
+                "action": {
+                  "primary_action": "The exhilarating experience of a snowboarder navigating a pristine, snow-covered mountain landscape. The snowboarder, clad in a vibrant yell",
+                  "interaction": "direct synchronized audio-visual movement",
+                  "facial_expression": "natural expressive reaction"
+                }
+              }
+            ]
+          },
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:05.0-00:10.0",
+              "segment_description": "The mountainous terrain is dotted with evergreen trees, and the sky above is a mix of blue and white, with clouds hinting at the crispness of the winter air. The snowboarder's movements are fluid and confident, leaving a trail in the snow as they descend the slope Camera motion: The video frames show a mix of third-person and first-person shots, providing both an observer's perspective and the snowboarder's point of view. The camera smoothly follows the sn."
+            },
+            "audio": {
+              "dialogue_lines": []
+            },
+            "alive_subjects": [
+              {
+                "subject_id": "Subject_1",
+                "action": {
+                  "primary_action": "The mountainous terrain is dotted with evergreen trees, and the sky above is a mix of blue and white, with clouds hinting at the crispness o",
+                  "interaction": "continuous physical interaction with environment",
+                  "facial_expression": "steady natural expression"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "reference_layer": []
+    }
+  },
+  {
+    "sample_id": "train_00013",
+    "index": 13,
+    "category": "speech_lipsync_dialogue",
+    "seed": 50013,
+    "source_dataset": "JavisBench",
+    "source_id": "OoSakSzNewQ_scene-0",
+    "sub_tag": "Camera Shooting|Musical Sounds,Speech Sounds",
+    "director_format": "rich",
+    "quality_score": 0.5335,
+    "max_cos_to_eval100": 0.1123,
+    "raw_prompt_vision": "An indoor scene featuring two individuals seated at a table. The setting appears to be a casual, possibly musical environment, with various framed pictures and decorations adorning the walls. One person is playing a ukulele, while the other is holding a guitar. Both individuals are dressed casually, with one wearing a striped shirt and the other in a light-colored shirt. The room has a cozy atmosphere, with natural light streaming in from windows in the background. The overall visual style is real-world, with no signs of animation or virtual elements.",
+    "raw_prompt_audio": "The audio contains a lively instrumental piece in G major with a brisk tempo featuring plucking on a guitar, including chord progressions between C major, G major, E minor, and A minor. Additionally, there is speech in Mandarin with a Nanjing accent by a male speaker who is 43 years old.",
+    "prompt_json": {
+      "global_layer": {
+        "context": "F1-Train (speech_lipsync_dialogue | JavisBench)",
+        "description": "An indoor scene featuring two individuals seated at a table. The setting appears to be a casual, possibly musical environment, with various framed pictures and decorations adorning the walls. One person is playing a ukulele, while the other is holding a guitar. Both individuals are dressed casually, with one wearing a striped shirt and the other in a light-colored shirt. The room has a cozy atmosphere, with natural light streaming in from windows in the background. The overall visual style is real-world, with no signs of animation or virtual elements.",
+        "aesthetics": {
+          "style": "naturalistic 1080p live-action cinematography, crisp lighting and realistic textures",
+          "mood_atmosphere": "expressive, grounded, physically coherent atmosphere",
+          "color_scheme": "balanced natural color palette with realistic contrast"
+        },
+        "audio_baseline": {
+          "ambience": "The audio contains a lively instrumental piece in G major with a brisk tempo featuring plucking on a guitar, including chord progressions between C major, G major, E minor, and A minor. Additionally, there is speech in Mandarin with a Nanjing accent by a male speaker who is 43 years old.",
+          "dialogue": {
+            "language": "English",
+            "speaker_tags": [
+              "Speaker_1"
+            ]
+          }
+        },
+        "video_metadata": {
+          "duration": 10.0,
+          "aspect_ratio": "16:9"
+        },
+        "alive_subjects_static": [
+          {
+            "subject_id": "Speaker_1",
+            "description": "An indoor scene featuring two individuals seated at a table. The setting appears to be a casual, possibly musical environment, with various framed pictures and decorations adorning",
+            "position": "foreground center-frame",
+            "orientation": "facing camera",
+            "visual_attributes": {
+              "gender": "unspecified",
+              "age_group": "adult"
+            }
+          }
+        ]
+      },
+      "dynamic_layer": {
+        "timeline_segments": [
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:00.0-00:05.0",
+              "segment_description": "An indoor scene featuring two individuals seated at a table. The setting appears to be a casual, possibly musical environment, with various framed pictures and decorations adorning the walls. One person is playing a ukulele, while the other is holding a guitar."
+            },
+            "audio": {
+              "dialogue_lines": [
+                {
+                  "speaker": "Speaker_1",
+                  "text": "Listen to how the acoustic body resonates differently when you move your picking hand closer to the bridge.",
+                  "timestamp": "00:00.5-00:04.8"
+                }
+              ]
+            },
+            "alive_subjects": [
+              {
+                "subject_id": "Speaker_1",
+                "action": {
+                  "primary_action": "speaking clearly on camera with natural gestures",
+                  "interaction": "direct synchronized audio-visual movement",
+                  "facial_expression": "engaged, expressive, natural lip movement"
+                }
+              }
+            ]
+          },
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:05.0-00:10.0",
+              "segment_description": "Both individuals are dressed casually, with one wearing a striped shirt and the other in a light-colored shirt. The room has a cozy atmosphere, with natural light streaming in from windows in the background. The overall visual style is real-world, with no signs of animation or virtual elements."
+            },
+            "audio": {
+              "dialogue_lines": [
+                {
+                  "speaker": "Speaker_1",
+                  "text": "That brighter harmonic edge cuts cleanly right through the rest of the ensemble.",
+                  "timestamp": "00:05.2-00:09.5"
+                }
+              ]
+            },
+            "alive_subjects": [
+              {
+                "subject_id": "Speaker_1",
+                "action": {
+                  "primary_action": "continuing natural speech and subtle head motion",
+                  "interaction": "continuous physical interaction with environment",
+                  "facial_expression": "consistent natural expression and clear articulation"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "reference_layer": []
+    }
+  },
+  {
+    "sample_id": "train_00014",
+    "index": 14,
+    "category": "foley_event_sync",
+    "seed": 50014,
+    "source_dataset": "TAVGBench",
+    "source_id": "gW6lmrUxQ_k_170000_180000.mp4",
+    "sub_tag": "tavg_foley_10s",
+    "director_format": "rich",
+    "quality_score": 0.96,
+    "max_cos_to_eval100": 0.106,
+    "raw_prompt_vision": "The man's heavy breathing and soft background music accompany the audio of the person walking down the long, empty hallway. The soft blue light from the ceiling creates a calming and serene atmosphere as the sound of the person's footsteps reverberates throughout the space. The bare walls on either side of the hallway contribute to the feeling of solitude as the person moves steadily forward.",
+    "raw_prompt_audio": "The man's heavy breathing and soft background music accompany the audio of the person walking down the long, empty hallway. The soft blue light from the ceiling creates a calming and serene atmosphere as the sound of the person's footsteps reverberates throughout the space. The bare walls on either side of the hallway contribute to the feeling of solitude as the person moves steadily forward.",
+    "prompt_json": {
+      "global_layer": {
+        "context": "F1-Train (foley_event_sync | TAVGBench)",
+        "description": "The man's heavy breathing and soft background music accompany the audio of the person walking down the long, empty hallway. The soft blue light from the ceiling creates a calming and serene atmosphere as the sound of the person's footsteps reverberates throughout the space. The bare walls on either side of the hallway contribute to the feeling of solitude as the person moves steadily forward.",
+        "aesthetics": {
+          "style": "naturalistic 1080p live-action cinematography, crisp lighting and realistic textures",
+          "mood_atmosphere": "expressive, grounded, physically coherent atmosphere",
+          "color_scheme": "balanced natural color palette with realistic contrast"
+        },
+        "audio_baseline": {
+          "ambience": "The man's heavy breathing and soft background music accompany the audio of the person walking down the long, empty hallway. The soft blue light from the ceiling creates a calming and serene atmosphere as the sound of the person's footsteps reverberates throughout the space. The bare walls on either side of the hallway contribute to the feeling of solitude as the person moves steadily forward.",
+          "dialogue": {
+            "language": "",
+            "speaker_tags": []
+          }
+        },
+        "video_metadata": {
+          "duration": 10.0,
+          "aspect_ratio": "16:9"
+        },
+        "alive_subjects_static": [
+          {
+            "subject_id": "Subject_1",
+            "description": "The man's heavy breathing and soft background music accompany the audio of the person walking down the long, empty hallway.",
+            "position": "foreground center-frame",
+            "orientation": "natural dynamic framing",
+            "visual_attributes": {
+              "gender": "male",
+              "age_group": "adult"
+            }
+          }
+        ]
+      },
+      "dynamic_layer": {
+        "timeline_segments": [
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:00.0-00:05.0",
+              "segment_description": "The man's heavy breathing and soft background music accompany the audio of the person walking down the long, empty hallway."
+            },
+            "audio": {
+              "dialogue_lines": []
+            },
+            "alive_subjects": [
+              {
+                "subject_id": "Subject_1",
+                "action": {
+                  "primary_action": "The man's heavy breathing and soft background music accompany the audio of the person walking down the long, empty hallway.",
+                  "interaction": "direct synchronized audio-visual movement",
+                  "facial_expression": "natural expressive reaction"
+                }
+              }
+            ]
+          },
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:05.0-00:10.0",
+              "segment_description": "The soft blue light from the ceiling creates a calming and serene atmosphere as the sound of the person's footsteps reverberates throughout the space. The bare walls on either side of the hallway contribute to the feeling of solitude as the person moves steadily forward."
+            },
+            "audio": {
+              "dialogue_lines": []
+            },
+            "alive_subjects": [
+              {
+                "subject_id": "Subject_1",
+                "action": {
+                  "primary_action": "The soft blue light from the ceiling creates a calming and serene atmosphere as the sound of the person's footsteps reverberates throughout ",
+                  "interaction": "continuous physical interaction with environment",
+                  "facial_expression": "steady natural expression"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "reference_layer": []
+    }
+  },
+  {
+    "sample_id": "train_00015",
+    "index": 15,
+    "category": "music_rhythm_ambience",
+    "seed": 50015,
+    "source_dataset": "TAVGBench",
+    "source_id": "0gyX5NMBcuQ_30000_40000.mp4",
+    "sub_tag": "tavg_music_10s",
+    "director_format": "compact",
+    "quality_score": 0.96,
+    "max_cos_to_eval100": 0.1362,
+    "raw_prompt_vision": "As the sound of instrumental music plays in the background, a man with long brown hair and a black top hat is seen playing an electric guitar in front of a dark background. He is dressed in a black shirt and appears focused as he strums the guitar strings with his fingers, the sound of the guitar filling the room as he plays a melody.",
+    "raw_prompt_audio": "As the sound of instrumental music plays in the background, a man with long brown hair and a black top hat is seen playing an electric guitar in front of a dark background. He is dressed in a black shirt and appears focused as he strums the guitar strings with his fingers, the sound of the guitar filling the room as he plays a melody.",
+    "prompt_json": {
+      "global_layer": {
+        "context": "F1-Train (music_rhythm_ambience | TAVGBench)",
+        "description": "As the sound of instrumental music plays in the background, a man with long brown hair and a black top hat is seen playing an electric guitar in front of a dark background. He is dressed in a black shirt and appears focused as he strums the guitar strings with his fingers, the sound of the guitar filling the room as he plays a melody.",
+        "aesthetics": {
+          "style": "naturalistic 1080p live-action cinematography, crisp lighting and realistic textures",
+          "mood_atmosphere": "expressive, grounded, physically coherent atmosphere"
+        },
+        "audio_baseline": {
+          "ambience": "As the sound of instrumental music plays in the background, a man with long brown hair and a black top hat is seen playing an electric guitar in front of a dark background. He is dressed in a black shirt and appears focused as he strums the guitar strings with his fingers, the sound of the guitar filling the room as he plays a melody.",
+          "dialogue": {
+            "language": "",
+            "speaker_tags": []
+          }
+        },
+        "video_metadata": {
+          "duration": 10.0,
+          "aspect_ratio": "16:9"
+        }
+      },
+      "dynamic_layer": {
+        "timeline_segments": [
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:00.0-00:05.0",
+              "segment_description": "As the sound of instrumental music plays in the background, a man with long brown hair and a black top hat is seen playing an electric guitar in front of a dark background."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          },
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:05.0-00:10.0",
+              "segment_description": "He is dressed in a black shirt and appears focused as he strums the guitar strings with his fingers, the sound of the guitar filling the room as he plays a melody."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          }
+        ]
+      },
+      "reference_layer": []
+    }
+  }
+]

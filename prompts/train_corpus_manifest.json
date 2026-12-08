@@ -1,0 +1,200 @@
+{
+  "corpus_name": "F1-Curated-Joint-T2AV-Train",
+  "dmd2_pool_count": 10000,
+  "ode_coreset_count": 1000,
+  "pilot_slice_count": 16,
+  "disjoint_from_eval_benchmarks": [
+    "VBench",
+    "VBench-2.0",
+    "VABench"
+  ],
+  "eval_decontamination": {
+    "reference_eval_file": "f1_eval100.json",
+    "cos_threshold": 0.5,
+    "fivegram_jaccard_threshold": 0.25,
+    "self_semdedup_cos_threshold": 0.72,
+    "raw_candidates": 34434,
+    "dropped_exact_or_dup": 5,
+    "dropped_5gram_eval_leak": 0,
+    "dropped_cos_eval_leak": 0,
+    "dropped_intra_pool_semdedup": 49,
+    "surviving_clean": 34380,
+    "max_eval100_cos_surviving": 0.3108
+  },
+  "train1000_strata": {
+    "visual_dynamics_physics": 300,
+    "speech_lipsync_dialogue": 250,
+    "foley_event_sync": 250,
+    "music_rhythm_ambience": 200
+  },
+  "train1000_sources": {
+    "MiraData": 100,
+    "JavisBench": 250,
+    "OpenVidHD": 215,
+    "TAVGBench": 355,
+    "VidProM": 80
+  },
+  "train1000_formats": {
+    "rich": 750,
+    "compact": 250
+  },
+  "train10k_strata": {
+    "visual_dynamics_physics": 3000,
+    "speech_lipsync_dialogue": 2500,
+    "foley_event_sync": 2500,
+    "music_rhythm_ambience": 2000
+  },
+  "train10k_sources": {
+    "MiraData": 1000,
+    "JavisBench": 2264,
+    "OpenVidHD": 2134,
+    "TAVGBench": 3602,
+    "VidProM": 1000
+  },
+  "pilot16_preview": [
+    {
+      "sample_id": "train_00000",
+      "category": "visual_dynamics_physics",
+      "source_dataset": "MiraData",
+      "director_format": "rich",
+      "max_cos_to_eval100": 0.1007,
+      "vision": "An exhilarating water skiing adventure set against a stunning natural backdrop. A person, dressed in a vibrant",
+      "audio": "Immersive realistic stereo environmental ambience and physical foley matching: An exhilara"
+    },
+    {
+      "sample_id": "train_00001",
+      "category": "speech_lipsync_dialogue",
+      "source_dataset": "JavisBench",
+      "director_format": "rich",
+      "max_cos_to_eval100": 0.1249,
+      "vision": "A woman is sitting on a green bench in a busy street. She has curly hair and is wearing a colorful top and an ",
+      "audio": "A woman is singing and playing the guitar. There is background noise of people walking and"
+    },
+    {
+      "sample_id": "train_00002",
+      "category": "foley_event_sync",
+      "source_dataset": "JavisBench",
+      "director_format": "rich",
+      "max_cos_to_eval100": 0.1097,
+      "vision": "A Lego scene with a character holding a green lightsaber. The character is in a dark, industrial-looking envir",
+      "audio": "There is a sound effect that resembles a gunshot or some kind of explosion."
+    },
+    {
+      "sample_id": "train_00003",
+      "category": "music_rhythm_ambience",
+      "source_dataset": "JavisBench",
+      "director_format": "compact",
+      "max_cos_to_eval100": 0.092,
+      "vision": "A modern building with a glass facade and balconies. There are some trees and a road in front of the building.",
+      "audio": "There is music playing in the background."
+    },
+    {
+      "sample_id": "train_00004",
+      "category": "visual_dynamics_physics",
+      "source_dataset": "OpenVidHD",
+      "director_format": "rich",
+      "max_cos_to_eval100": 0.1317,
+      "vision": "A person stirring a green smoothie in a glass jar. The jar is placed on a wooden table. The smoothie is a vibr",
+      "audio": "Natural realistic environmental ambient sound and subtle foley matching the scene: A perso"
+    },
+    {
+      "sample_id": "train_00005",
+      "category": "speech_lipsync_dialogue",
+      "source_dataset": "OpenVidHD",
+      "director_format": "rich",
+      "max_cos_to_eval100": 0.1619,
+      "vision": "A man in a workshop, demonstrating a tool or technique. He is wearing a red plaid shirt and has a beard. The w",
+      "audio": "Clear natural human speech synchronized with subtle room or environmental ambience."
+    },
+    {
+      "sample_id": "train_00006",
+      "category": "foley_event_sync",
+      "source_dataset": "TAVGBench",
+      "director_format": "rich",
+      "max_cos_to_eval100": 0.1153,
+      "vision": "The sound of a car engine starting can be heard, followed by the sound of it turning off. A close-up shot of t",
+      "audio": "The sound of a car engine starting can be heard, followed by the sound of it turning off. "
+    },
+    {
+      "sample_id": "train_00007",
+      "category": "music_rhythm_ambience",
+      "source_dataset": "TAVGBench",
+      "director_format": "compact",
+      "max_cos_to_eval100": 0.1097,
+      "vision": "As the marching band parades by, the camera captures the enthusiastic crowd gathered together, chanting and cl",
+      "audio": "As the marching band parades by, the camera captures the enthusiastic crowd gathered toget"
+    },
+    {
+      "sample_id": "train_00008",
+      "category": "visual_dynamics_physics",
+      "source_dataset": "VidProM",
+      "director_format": "rich",
+      "max_cos_to_eval100": 0.1595,
+      "vision": "A close-up of the sailor's hands holding a glass bottle with a golden message inside. The golden message glows",
+      "audio": "Natural cinematic stereo ambience and subtle motion sound effects matching: A close-up of "
+    },
+    {
+      "sample_id": "train_00009",
+      "category": "speech_lipsync_dialogue",
+      "source_dataset": "TAVGBench",
+      "director_format": "rich",
+      "max_cos_to_eval100": 0.1156,
+      "vision": "The motorcyclist is expertly navigating sharp turns and accelerating down straightaways, with the sound of car",
+      "audio": "The motorcyclist is expertly navigating sharp turns and accelerating down straightaways, w"
+    },
+    {
+      "sample_id": "train_00010",
+      "category": "foley_event_sync",
+      "source_dataset": "JavisBench",
+      "director_format": "rich",
+      "max_cos_to_eval100": 0.1528,
+      "vision": "There's a cartoon bear in the foreground. It has a brown body, a yellow snout, and a somewhat sad expression. ",
+      "audio": "There are sounds of car horns honking and a car engine running in the background."
+    },
+    {
+      "sample_id": "train_00011",
+      "category": "music_rhythm_ambience",
+      "source_dataset": "JavisBench",
+      "director_format": "compact",
+      "max_cos_to_eval100": 0.1298,
+      "vision": "A man is playing a flute. He is wearing a black sweater and glasses. He is standing in front of a music stand ",
+      "audio": "A flute is being played, producing a melodic tune."
+    },
+    {
+      "sample_id": "train_00012",
+      "category": "visual_dynamics_physics",
+      "source_dataset": "MiraData",
+      "director_format": "rich",
+      "max_cos_to_eval100": 0.191,
+      "vision": "The exhilarating experience of a snowboarder navigating a pristine, snow-covered mountain landscape. The snowb",
+      "audio": "Immersive realistic stereo environmental ambience and physical foley matching: The exhilar"
+    },
+    {
+      "sample_id": "train_00013",
+      "category": "speech_lipsync_dialogue",
+      "source_dataset": "JavisBench",
+      "director_format": "rich",
+      "max_cos_to_eval100": 0.1123,
+      "vision": "An indoor scene featuring two individuals seated at a table. The setting appears to be a casual, possibly musi",
+      "audio": "The audio contains a lively instrumental piece in G major with a brisk tempo featuring plu"
+    },
+    {
+      "sample_id": "train_00014",
+      "category": "foley_event_sync",
+      "source_dataset": "TAVGBench",
+      "director_format": "rich",
+      "max_cos_to_eval100": 0.106,
+      "vision": "The man's heavy breathing and soft background music accompany the audio of the person walking down the long, e",
+      "audio": "The man's heavy breathing and soft background music accompany the audio of the person walk"
+    },
+    {
+      "sample_id": "train_00015",
+      "category": "music_rhythm_ambience",
+      "source_dataset": "TAVGBench",
+      "director_format": "compact",
+      "max_cos_to_eval100": 0.1362,
+      "vision": "As the sound of instrumental music plays in the background, a man with long brown hair and a black top hat is ",
+      "audio": "As the sound of instrumental music plays in the background, a man with long brown hair and"
+    }
+  ]
+}

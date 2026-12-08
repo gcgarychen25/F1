@@ -28,3 +28,5 @@ ckpt/
 *.nsys-rep
 *.sqlite
 *.tar.gz
+# Large 10k DMD2 prompt pool (regenerable via scripts/build_train_prompts.py; synced to Perlmutter)
+prompts/f1_train10k.json

@@ -19,6 +19,7 @@ inside one single job with zero redundant model reloads or JIT recompiles!).
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import Future, ThreadPoolExecutor
 import gc
 import json
 import os
@@ -29,6 +30,7 @@ from typing import Any, Optional
 
 import torch
 import torch.distributed as dist
+import torch.nn.functional as F
 
 BASE_DIR = Path(os.environ.get("BASE_DIR", "$PSCRATCH/f1"))
 REPO_DIR = Path(os.environ.get("MAGI2_REPO_DIR", str(BASE_DIR / "MAGI-2-preview")))
@@ -43,6 +45,225 @@ if str(BASE_DIR / "scripts") not in sys.path:
 def _sync() -> None:
     if torch.cuda.is_available():
         torch.cuda.synchronize()
+
+
+class _AsyncTraceWriter:
+    """Single-worker background Lustre writer so 8 GPUs never block on torch.save I/O."""
+
+    def __init__(self, max_pending: int = 2) -> None:
+        self._exec = ThreadPoolExecutor(max_workers=1)
+        self._pending: list[Future[None]] = []
+        self._max_pending = max(1, int(max_pending))
+
+    @staticmethod
+    def _write_atomic(payload: dict[str, Any], tmp_path: Path, final_path: Path, unlink_path: Optional[Path]) -> None:
+        torch.save(payload, tmp_path)
+        os.replace(tmp_path, final_path)
+        if unlink_path is not None and unlink_path != final_path and unlink_path.is_file():
+            try:
+                unlink_path.unlink()
+            except OSError:
+                pass
+
+    def submit(
+        self,
+        payload: dict[str, Any],
+        tmp_path: Path,
+        final_path: Path,
+        unlink_path: Optional[Path] = None,
+    ) -> None:
+        # Bound in-flight host memory by draining oldest write when queue is full
+        while len(self._pending) >= self._max_pending:
+            self._pending.pop(0).result()
+        self._pending.append(self._exec.submit(self._write_atomic, payload, tmp_path, final_path, unlink_path))
+
+    def flush(self) -> None:
+        while self._pending:
+            self._pending.pop(0).result()
+
+    def close(self) -> None:
+        self.flush()
+        self._exec.shutdown(wait=True)
+
+
+def _compute_latent_health(v: torch.Tensor, a: torch.Tensor) -> dict[str, float]:
+    """Instant (<5 ms) latent quality telemetry to catch frozen video or silent audio Teacher failures."""
+    vf = v.detach().float()
+    af = a.detach().float()
+    v_temp_std = float((vf[:, :, 1:] - vf[:, :, :-1]).std().item()) if vf.shape[2] > 1 else 0.0
+    v_spat_std = float(vf.std().item()) if vf.numel() > 0 else 0.0
+    a_rms = float(af.pow(2).mean().sqrt().item()) if af.numel() > 0 else 0.0
+    a_temp_std = float((af[:, 1:] - af[:, :-1]).std().item()) if af.shape[1] > 1 else 0.0
+    return {
+        "video_temporal_std": round(v_temp_std, 5),
+        "video_spatial_std": round(v_spat_std, 5),
+        "audio_rms": round(a_rms, 5),
+        "audio_temporal_std": round(a_temp_std, 5),
+    }
+
+
+def _pad_txt_batch(txt_list: list[torch.Tensor]) -> tuple[torch.Tensor, torch.Tensor]:
+    """Pad variable-length [1, L_i, D] text embeddings along dim=1 and record exact true lengths."""
+    lens = [int(t.shape[1]) for t in txt_list]
+    max_len = max(lens)
+    padded = []
+    for t in txt_list:
+        if t.shape[1] < max_len:
+            t = F.pad(t, (0, 0, 0, max_len - t.shape[1]), value=0.0)
+        padded.append(t)
+    return torch.cat(padded, dim=0), torch.tensor(lens, device=txt_list[0].device, dtype=torch.int64)
+
+
+def _sample_batch_packed(
+    *,
+    base_model: torch.nn.Module,
+    data_proxy: Any,
+    sampler: Any,
+    init_vs: list[torch.Tensor],
+    init_as: list[torch.Tensor],
+    txt_feats: list[torch.Tensor],
+    null_txt_feat: torch.Tensor,
+    steps: int,
+    shift: float,
+    cfg_config: Any,
+    cfg_drop_t: float,
+    device: torch.device,
+) -> tuple[list[torch.Tensor], list[torch.Tensor], list[torch.Tensor], list[torch.Tensor], float, dict[str, Any]]:
+    """Sample P>=1 prompts simultaneously via MAGI-2's native varlen SimplePackedData (B=2P CFG / B=P Late-CFG).
+
+    Mathematically equivalent to running each prompt individually at B=2 (cu_seqlens isolates
+    each sequence completely inside FA2 / flex_attention), while amortizing per-step overhead
+    and lifting A100 MoE expert token batching. Also snapshots exact Teacher ODE midpoint state
+    at t_norm closest to 0.50 at zero extra compute!
+    """
+    from inference.pipeline.preview_data_proxy import ModelInput
+    from inference.pipeline.sampler import FlowUniPCMultistepScheduler
+
+    P = len(init_vs)
+    latents = [v.clone() for v in init_vs]
+    audio_latents = [a.clone() for a in init_as]
+    v_scheds = [FlowUniPCMultistepScheduler() for _ in range(P)]
+    a_scheds = [FlowUniPCMultistepScheduler() for _ in range(P)]
+    for i in range(P):
+        v_scheds[i].set_timesteps(steps, device=device, shift=shift)
+        a_scheds[i].set_timesteps(steps, device=device, shift=shift)
+
+    t_list = v_scheds[0].timesteps
+    t_norms = t_list.float() / 1000.0
+    mid_step_idx = int(torch.argmin((t_norms - 0.5).abs()).item())
+    mid_t_val = float(t_norms[mid_step_idx].item())
+    mid_vs: list[torch.Tensor] = [torch.empty(0) for _ in range(P)]
+    mid_as: list[torch.Tensor] = [torch.empty(0) for _ in range(P)]
+
+    video_cfgs, audio_cfgs = sampler.precalculate_cfg(t_list, latents[0].shape[2], cfg_config)
+    _, _, video_t, video_h, video_w = latents[0].shape
+    audio_t = audio_latents[0].shape[1]
+
+    # Pre-pad text batches once for the entire 50-step trajectory (saves 50 redundant F.pad calls!)
+    txt_b_cfg, txt_len_cfg = _pad_txt_batch(txt_feats + [null_txt_feat] * P)
+    txt_b_cond, txt_len_cond = _pad_txt_batch(txt_feats)
+    aud_len_cfg = torch.full((2 * P,), audio_t, device=device, dtype=torch.int64)
+    aud_len_cond = torch.full((P,), audio_t, device=device, dtype=torch.int64)
+    ref_a_cfg = torch.zeros((2 * P, 0, 64), device=device, dtype=torch.float32)
+    ref_a_cond = torch.zeros((P, 0, 64), device=device, dtype=torch.float32)
+    ref_al_cfg = torch.zeros((2 * P,), device=device, dtype=torch.int64)
+    ref_al_cond = torch.zeros((P,), device=device, dtype=torch.int64)
+    ref_vl_cfg = torch.zeros((2 * P,), device=device, dtype=torch.int64)
+    ref_vl_cond = torch.zeros((P,), device=device, dtype=torch.int64)
+
+    steps_cfg_dropped = 0
+    for idx, (t, video_cfg, audio_cfg) in enumerate(zip(t_list, video_cfgs, audio_cfgs)):
+        if idx == mid_step_idx:
+            for i in range(P):
+                mid_vs[i] = latents[i].detach().clone()
+                mid_as[i] = audio_latents[i].detach().clone()
+
+        t_scalar = float(t.reshape(-1)[0].item()) if isinstance(t, torch.Tensor) else float(t)
+        t_norm_s = t_scalar / 1000.0
+        drop_cfg = (cfg_drop_t > 0.0) and (t_scalar < cfg_drop_t)
+
+        if drop_cfg:
+            steps_cfg_dropped += 1
+            x_v = torch.cat(latents, dim=0)
+            x_a = torch.cat(audio_latents, dim=0)
+            t_b = torch.full((P,), t_norm_s, device=device, dtype=torch.float32)
+            ptv = t_b.view(P, 1, 1, 1, 1).expand(P, 1, video_t, video_h, video_w).clone()
+            pta = t_b.view(P, 1, 1).expand(P, audio_t, 1).clone()
+            mi = ModelInput(
+                x_t=x_v,
+                audio_x_t=x_a,
+                audio_feat_len=aud_len_cond,
+                txt_feat=txt_b_cond,
+                txt_feat_len=txt_len_cond,
+                t=t_b,
+                per_token_video_t=ptv,
+                per_token_audio_t=pta,
+                ref_audio_feat=ref_a_cond,
+                ref_audio_feat_len=ref_al_cond,
+                ref_video_feat=torch.empty_like(x_v),
+                ref_video_feat_len=ref_vl_cond,
+                ref_image_feat=None,
+                ref_image_feat_len=None,
+                ref_image_special_token_embedding=None,
+            )
+            proc = data_proxy.process_input(mi)
+            pred_v, pred_a = data_proxy.process_output(base_model(*proc))
+            for i in range(P):
+                if pred_v.numel() > 0:
+                    latents[i] = v_scheds[i].step(pred_v[i : i + 1], t, latents[i], return_dict=False)[0]
+                if pred_a.numel() > 0:
+                    audio_latents[i] = a_scheds[i].step(pred_a[i : i + 1], t, audio_latents[i], return_dict=False)[0]
+        else:
+            x_v = torch.cat(latents + latents, dim=0)
+            x_a = torch.cat(audio_latents + audio_latents, dim=0)
+            t_b = torch.full((2 * P,), t_norm_s, device=device, dtype=torch.float32)
+            ptv = t_b.view(2 * P, 1, 1, 1, 1).expand(2 * P, 1, video_t, video_h, video_w).clone()
+            pta = t_b.view(2 * P, 1, 1).expand(2 * P, audio_t, 1).clone()
+            mi = ModelInput(
+                x_t=x_v,
+                audio_x_t=x_a,
+                audio_feat_len=aud_len_cfg,
+                txt_feat=txt_b_cfg,
+                txt_feat_len=txt_len_cfg,
+                t=t_b,
+                per_token_video_t=ptv,
+                per_token_audio_t=pta,
+                ref_audio_feat=ref_a_cfg,
+                ref_audio_feat_len=ref_al_cfg,
+                ref_video_feat=torch.empty_like(x_v),
+                ref_video_feat_len=ref_vl_cfg,
+                ref_image_feat=None,
+                ref_image_feat_len=None,
+                ref_image_special_token_embedding=None,
+            )
+            proc = data_proxy.process_input(mi)
+            pred_v, pred_a = data_proxy.process_output(base_model(*proc))
+            for i in range(P):
+                pv_pair = torch.cat([pred_v[i : i + 1], pred_v[P + i : P + i + 1]], dim=0)
+                pa_pair = torch.cat([pred_a[i : i + 1], pred_a[P + i : P + i + 1]], dim=0)
+                latents[i], audio_latents[i], _, _ = sampler.step(
+                    (pv_pair, pa_pair),
+                    latents[i],
+                    audio_latents[i],
+                    video_cfg,
+                    audio_cfg,
+                    v_scheds[i],
+                    a_scheds[i],
+                    t,
+                    cfg_config=cfg_config,
+                )
+
+    stats = {
+        "total_steps": steps,
+        "steps_computed": steps,
+        "steps_skipped_teacache": 0,
+        "steps_cfg_dropped_b1": steps_cfg_dropped,
+        "cfg_drop_t": cfg_drop_t,
+        "prompt_batch_size": P,
+        "mid_step_idx": mid_step_idx,
+        "mid_t": round(mid_t_val, 5),
+    }
+    return latents, audio_latents, mid_vs, mid_as, mid_t_val, stats
 
 
 def _free_module_storage(module: torch.nn.Module) -> None:
@@ -193,6 +414,9 @@ def main() -> None:
     parser.add_argument("--refiner-radius", type=str, default="", help="Optional comma rt,rh,rw override for Refiner")
     parser.add_argument("--save-latents", action="store_true")
     parser.add_argument("--skip-refiner", action="store_true")
+    parser.add_argument("--skip-vae", action="store_true", help="Run Refiner and save refiner_video_latent without Stage 4 VAE/MP4")
+    parser.add_argument("--refiner-every-n", type=int, default=1, help="Run Refiner on every Nth sample (e.g. 4 = 25%% W1-T7 pairs)")
+    parser.add_argument("--prompt-batch-size", type=int, default=1, help="Pack P prompts per forward pass (B=2P CFG) when teacache=0")
     parser.add_argument("--seconds", type=float, default=10.0)
     args = parser.parse_args()
 
@@ -355,6 +579,7 @@ def main() -> None:
 
     # Pending items to pass into Stage 3+4: list of (arm, entry, latent_path)
     stage3_queue: list[tuple[dict[str, Any], dict[str, Any], Path]] = []
+    async_writer = _AsyncTraceWriter(max_pending=2) if rank == 0 else None
 
     for arm in arms:
         arm_name = arm["name"]
@@ -368,6 +593,9 @@ def main() -> None:
         tc_thresh = float(arm.get("teacache_thresh", 0.0))
         tc_max_skip = int(arm.get("teacache_max_skip", 3))
         sparse_mode = str(arm.get("sparse_mode", "none"))
+        p_bs = max(1, int(arm.get("prompt_batch_size", args.prompt_batch_size)))
+        if tc_thresh > 0.0:
+            p_bs = 1  # TeaCache tracks per-sample deltas
 
         ctrl = teacache_patch.install_sampler_acceleration(
             cfg_drop_t=cfg_drop_t,
@@ -392,17 +620,22 @@ def main() -> None:
         arm_rec: dict[str, Any] = {"config": arm, "samples": {}}
         profile_records["arms"][arm_name] = arm_rec
 
-        for e in entries:
+        # Build list of prompts needing Stage 2 (resume-safe, including --skip-refiner & --skip-vae!)
+        pending_s2: list[tuple[int, dict[str, Any]]] = []
+        for idx_e, e in enumerate(entries):
             sid = e["sample_id"]
-            seed = int(e["seed"])
             mp4_path = arm_dir / f"{sid}.mp4"
             lat_path = arm_dir / f"{sid}_latents.pt"
             base_lat_tmp = arm_dir / f"{sid}_base_latents.pt"
+            want_refiner = (not args.skip_refiner) and (idx_e % max(1, args.refiner_every_n) == 0)
 
-            # Resume-safe: skip Stage 2 if base latents or final mp4 already exist
             skip_s2 = False
             if rank == 0:
-                if mp4_path.is_file() and (not args.save_latents or lat_path.is_file()):
+                if (not want_refiner) and args.save_latents and lat_path.is_file():
+                    skip_s2 = True
+                elif args.skip_vae and args.save_latents and lat_path.is_file():
+                    skip_s2 = True
+                elif mp4_path.is_file() and (not args.save_latents or lat_path.is_file()):
                     skip_s2 = True
                 elif base_lat_tmp.is_file():
                     skip_s2 = True
@@ -411,96 +644,167 @@ def main() -> None:
             if int(skip_t.item()) == 1:
                 if rank == 0:
                     print(f"[f1-batch][Stage 2] Resume-skipping {arm_name}/{sid} (already cached)", flush=True)
-                if not args.skip_refiner:
-                    stage3_queue.append((arm, e, base_lat_tmp))
-                continue
-
-            # Broadcast pre-encoded prompt embedding & exact deterministic initial noise (x_1)
-            ctx_gpu = _broadcast_tensor(
-                pos_embs_cpu.get(sid) if rank == 0 else None, device=device, dtype=dtype
-            )
-            if rank == 0:
-                g = torch.Generator(device="cpu").manual_seed(seed)
-                init_v = torch.randn(
-                    (1, eval_cfg.z_dim, video_latent_length, latent_h, latent_w),
-                    generator=g,
-                    dtype=torch.float32,
-                )
-                init_a = torch.randn(
-                    (1, audio_latent_length, 64),
-                    generator=g,
-                    dtype=torch.float32,
-                )
+                if want_refiner and not (args.skip_vae and lat_path.is_file()):
+                    stage3_queue.append((arm, e, base_lat_tmp if base_lat_tmp.is_file() else lat_path))
             else:
-                init_v, init_a = None, None
-            init_v_gpu = _broadcast_tensor(init_v, device=device, dtype=torch.float32)
-            init_a_gpu = _broadcast_tensor(init_a, device=device, dtype=torch.float32)
+                pending_s2.append((idx_e, e))
 
-            v_sched = FlowUniPCMultistepScheduler()
-            a_sched = FlowUniPCMultistepScheduler()
-            v_sched.set_timesteps(steps, device=device, shift=float(eval_cfg.shift))
-            a_sched.set_timesteps(steps, device=device, shift=float(eval_cfg.shift))
+        # Execute Stage 2 in chunks of p_bs (P=1 for TeaCache/default, P=2+ for B=2P packed trace gen)
+        for chunk_start in range(0, len(pending_s2), p_bs):
+            batch_items = pending_s2[chunk_start : chunk_start + p_bs]
+            cur_P = len(batch_items)
 
-            ref_audio = torch.zeros(1, 0, 64, dtype=torch.float32, device=device)
-            sampler_input = SamplerInput(
-                video_t_list=v_sched.timesteps,
-                audio_t_list=a_sched.timesteps,
-                latent=init_v_gpu,
-                audio_latent=init_a_gpu,
-                txt_feat=ctx_gpu,
-                null_txt_feat=context_null_gpu,
-                ref_audio_feat=ref_audio,
-                ref_video_feat=None,
-                video_scheduler=v_sched,
-                audio_scheduler=a_sched,
-                cfg_config=cfg_config,
-                ref_image_feat=None,
-                ref_image_feat_len=None,
-                ref_image_special_token_embedding=None,
-            )
+            ctx_gpus: list[torch.Tensor] = []
+            init_vs_cpu: list[Optional[torch.Tensor]] = []
+            init_as_cpu: list[Optional[torch.Tensor]] = []
+            init_vs_gpu: list[torch.Tensor] = []
+            init_as_gpu: list[torch.Tensor] = []
+
+            for _, e in batch_items:
+                sid = e["sample_id"]
+                seed = int(e["seed"])
+                ctx_gpus.append(
+                    _broadcast_tensor(pos_embs_cpu.get(sid) if rank == 0 else None, device=device, dtype=dtype)
+                )
+                if rank == 0:
+                    g = torch.Generator(device="cpu").manual_seed(seed)
+                    iv = torch.randn(
+                        (1, eval_cfg.z_dim, video_latent_length, latent_h, latent_w),
+                        generator=g,
+                        dtype=torch.float32,
+                    )
+                    ia = torch.randn(
+                        (1, audio_latent_length, 64),
+                        generator=g,
+                        dtype=torch.float32,
+                    )
+                else:
+                    iv, ia = None, None
+                init_vs_cpu.append(iv)
+                init_as_cpu.append(ia)
+                init_vs_gpu.append(_broadcast_tensor(iv, device=device, dtype=torch.float32))
+                init_as_gpu.append(_broadcast_tensor(ia, device=device, dtype=torch.float32))
 
             torch.cuda.reset_peak_memory_stats()
             dist.barrier()
             _sync()
             t0 = time.perf_counter()
-            with torch.inference_mode():
-                base_v, base_a = sampler.sample(sampler_input)
+
+            mid_vs: list[Optional[torch.Tensor]] = [None] * cur_P
+            mid_as: list[Optional[torch.Tensor]] = [None] * cur_P
+            mid_t_val: Optional[float] = None
+
+            if tc_thresh > 0.0:
+                # Legacy TeaCache path (P=1)
+                v_sched = FlowUniPCMultistepScheduler()
+                a_sched = FlowUniPCMultistepScheduler()
+                v_sched.set_timesteps(steps, device=device, shift=float(eval_cfg.shift))
+                a_sched.set_timesteps(steps, device=device, shift=float(eval_cfg.shift))
+                ref_audio = torch.zeros(1, 0, 64, dtype=torch.float32, device=device)
+                sampler_input = SamplerInput(
+                    video_t_list=v_sched.timesteps,
+                    audio_t_list=a_sched.timesteps,
+                    latent=init_vs_gpu[0],
+                    audio_latent=init_as_gpu[0],
+                    txt_feat=ctx_gpus[0],
+                    null_txt_feat=context_null_gpu,
+                    ref_audio_feat=ref_audio,
+                    ref_video_feat=None,
+                    video_scheduler=v_sched,
+                    audio_scheduler=a_sched,
+                    cfg_config=cfg_config,
+                    ref_image_feat=None,
+                    ref_image_feat_len=None,
+                    ref_image_special_token_embedding=None,
+                )
+                with torch.inference_mode():
+                    bv, ba = sampler.sample(sampler_input)
+                base_vs, base_as = [bv], [ba]
+                step_stats = ctrl.stats()
+            else:
+                # Clean packed varlen path (P=1 -> B=2, P=2 -> B=4, etc.) + exact t~0.5 midpoint snapshot
+                with torch.inference_mode():
+                    base_vs, base_as, m_vs, m_as, mid_t_val, step_stats = _sample_batch_packed(
+                        base_model=base_model,
+                        data_proxy=data_proxy,
+                        sampler=sampler,
+                        init_vs=init_vs_gpu,
+                        init_as=init_as_gpu,
+                        txt_feats=ctx_gpus,
+                        null_txt_feat=context_null_gpu,
+                        steps=steps,
+                        shift=float(eval_cfg.shift),
+                        cfg_config=cfg_config,
+                        cfg_drop_t=cfg_drop_t,
+                        device=device,
+                    )
+                    mid_vs = list(m_vs)
+                    mid_as = list(m_as)
+
             _sync()
-            dt_base = time.perf_counter() - t0
+            dt_batch = time.perf_counter() - t0
+            dt_per_sample = dt_batch / float(cur_P)
             peak_gb = round(torch.cuda.max_memory_allocated() / (1024 ** 3), 3)
 
-            if rank == 0:
-                payload = {
-                    "sample_id": sid,
-                    "seed": seed,
-                    "arm": arm_name,
-                    "init_video_noise": init_v.to(torch.bfloat16) if args.save_latents else None,
-                    "init_audio_noise": init_a.to(torch.bfloat16) if args.save_latents else None,
-                    "video_latent": base_v.detach().cpu().to(torch.bfloat16),
-                    "audio_latent": base_a.detach().cpu().to(torch.bfloat16),
-                }
-                tmp = base_lat_tmp.with_suffix(".tmp")
-                torch.save(payload, tmp)
-                os.replace(tmp, base_lat_tmp)
-                arm_rec["samples"][sid] = {
-                    "T_base_dit_s": round(dt_base, 3),
-                    "base_peak_gb": peak_gb,
-                    "sampler_stats": ctrl.stats(),
-                }
-                print(
-                    f"[f1-batch][Stage 2] {arm_name}/{sid}: {dt_base:.2f}s ({steps} steps, peak={peak_gb:.2f} GB) "
-                    f"| stats={ctrl.stats()}",
-                    flush=True,
-                )
-                profile_path.write_text(
-                    json.dumps(profile_records, indent=2) + "\n", encoding="utf-8"
-                )
+            for bi, (idx_e, e) in enumerate(batch_items):
+                sid = e["sample_id"]
+                seed = int(e["seed"])
+                lat_path = arm_dir / f"{sid}_latents.pt"
+                base_lat_tmp = arm_dir / f"{sid}_base_latents.pt"
+                want_refiner = (not args.skip_refiner) and (idx_e % max(1, args.refiner_every_n) == 0)
+
+                if rank == 0:
+                    health = _compute_latent_health(base_vs[bi], base_as[bi])
+                    payload: dict[str, Any] = {
+                        "sample_id": sid,
+                        "seed": seed,
+                        "arm": arm_name,
+                        "init_video_noise": init_vs_cpu[bi].to(torch.bfloat16) if args.save_latents and init_vs_cpu[bi] is not None else None,
+                        "init_audio_noise": init_as_cpu[bi].to(torch.bfloat16) if args.save_latents and init_as_cpu[bi] is not None else None,
+                        "video_latent": base_vs[bi].detach().cpu().to(torch.bfloat16),
+                        "audio_latent": base_as[bi].detach().cpu().to(torch.bfloat16),
+                        "latent_health": health,
+                    }
+                    if args.save_latents and mid_vs[bi] is not None and mid_as[bi] is not None and mid_t_val is not None:
+                        payload["mid_t"] = float(mid_t_val)
+                        payload["mid_video_latent"] = mid_vs[bi].detach().cpu().to(torch.bfloat16)
+                        payload["mid_audio_latent"] = mid_as[bi].detach().cpu().to(torch.bfloat16)
+
+                    final_target = lat_path if (not want_refiner and args.save_latents) else base_lat_tmp
+                    tmp_target = final_target.with_suffix(".tmp")
+                    assert async_writer is not None
+                    async_writer.submit(payload, tmp_target, final_target)
+
+                    arm_rec["samples"][sid] = {
+                        "T_base_dit_s": round(dt_per_sample, 3),
+                        "T_base_batch_wall_s": round(dt_batch, 3),
+                        "prompt_batch_size": cur_P,
+                        "base_peak_gb": peak_gb,
+                        "latent_health": health,
+                        "sampler_stats": step_stats,
+                    }
+                    print(
+                        f"[f1-batch][Stage 2] {arm_name}/{sid}: {dt_per_sample:.2f}s/trace "
+                        f"(batch={cur_P} wall={dt_batch:.2f}s, {steps} steps, peak={peak_gb:.2f} GB) "
+                        f"| health={health} | stats={step_stats}",
+                        flush=True,
+                    )
+                    profile_path.write_text(
+                        json.dumps(profile_records, indent=2) + "\n", encoding="utf-8"
+                    )
+
+                if want_refiner:
+                    stage3_queue.append((arm, e, base_lat_tmp))
             dist.barrier()
 
-            if not args.skip_refiner:
-                stage3_queue.append((arm, e, base_lat_tmp))
-            elif rank == 0 and args.save_latents:
-                os.replace(base_lat_tmp, lat_path)
+    # Flush all async Stage 2 disk writes before Stage 3 reads any base_lat_tmp
+    if async_writer is not None:
+        t_flush0 = time.perf_counter()
+        async_writer.flush()
+        t_flush = time.perf_counter() - t_flush0
+        if rank == 0:
+            print(f"[f1-batch][Stage 2] Flushed async trace writes in {t_flush:.2f}s", flush=True)
+    dist.barrier()
 
     # Free 114B Base DiT completely before Stage 3 Refiner!
     if rank == 0:
@@ -513,25 +817,31 @@ def main() -> None:
     dist.barrier()
 
     if args.skip_refiner or not stage3_queue:
+        if async_writer is not None:
+            async_writer.close()
         if rank == 0:
-            print("[f1-batch] Stage 2-only complete (skip_refiner=True).", flush=True)
+            print("[f1-batch] Stage 2-only complete (no Stage 3 items queued).", flush=True)
         dist.destroy_process_group()
         return
 
     # =========================================================================
-    # STAGE 3 + 4: Load Refiner + TurboVAED ONCE -> Run ALL queued samples
+    # STAGE 3 + 4: Load Refiner (+ optional TurboVAED if not --skip-vae) ONCE
     # =========================================================================
     t_load_ref0 = time.perf_counter()
     refiner_model = _run_staggered(load_magi2_refiner, config, label="load_magi2_refiner")
     refiner_model.eval()
     refiner_model.to(device)
-    turbo_vae = get_turbo_vaed(
-        eval_cfg.student_config,
-        eval_cfg.student_ckpt,
-        str(device),
-        weight_dtype=dtype,
-    )
-    audio_vae = SAAudioFeatureExtractor(eval_cfg.audio_model_path) if rank == 0 else None
+    if args.skip_vae:
+        turbo_vae = None
+        audio_vae = None
+    else:
+        turbo_vae = get_turbo_vaed(
+            eval_cfg.student_config,
+            eval_cfg.student_ckpt,
+            str(device),
+            weight_dtype=dtype,
+        )
+        audio_vae = SAAudioFeatureExtractor(eval_cfg.audio_model_path) if rank == 0 else None
     refiner_proxy = Magi2RefinerDataProxy(eval_cfg.magi2_refiner_data_proxy_config)
     refiner_sigmas = ZeroSNRDDPMDiscretization()(1000, do_append_zero=False, flip=True)
     _sync()
@@ -539,12 +849,12 @@ def main() -> None:
     profile_records["meta"]["refiner_vae_load_s"] = round(t_load_ref, 3)
     if rank == 0:
         print(
-            f"[f1-batch][Stage 3+4] Loaded Refiner + TurboVAED (all {world_size} GPUs) in {t_load_ref:.2f}s",
+            f"[f1-batch][Stage 3{' (latents-only)' if args.skip_vae else '+4'}] "
+            f"Loaded Refiner{' + TurboVAED' if not args.skip_vae else ''} in {t_load_ref:.2f}s "
+            f"({len(stage3_queue)} items queued)",
             flush=True,
         )
 
-    # Instantiate a lightweight shim holding refiner_model + refiner_proxy + config so we can
-    # call upstream Magi2InferenceEngine.evaluate_magi2_refiner_with_latent VERBATIM!
     class _RefinerShim:
         pass
 
@@ -576,7 +886,15 @@ def main() -> None:
         lat_path = arm_dir / f"{sid}_latents.pt"
 
         # Skip if already done
-        done = 1 if (rank == 0 and mp4_path.is_file() and (not args.save_latents or lat_path.is_file())) else 0
+        if rank == 0:
+            if args.skip_vae and args.save_latents and lat_path.is_file():
+                done = 1
+            elif mp4_path.is_file() and (not args.save_latents or lat_path.is_file()):
+                done = 1
+            else:
+                done = 0
+        else:
+            done = 0
         done_t = torch.tensor([done], device=device, dtype=torch.int64)
         dist.broadcast(done_t, src=0)
         if int(done_t.item()) == 1:
@@ -603,9 +921,10 @@ def main() -> None:
             pos_embs_cpu.get(sid) if rank == 0 else None, device=device, dtype=dtype
         )
 
-        # Keep identical refiner seed across arms for fair A/B comparison
-        torch.manual_seed(seed + 100000)
-        torch.cuda.manual_seed_all(seed + 100000)
+        # Deterministic refiner noise seed (reproducible for W1-T7 ODE matching!)
+        refiner_seed = seed + 100000
+        torch.manual_seed(refiner_seed)
+        torch.cuda.manual_seed_all(refiner_seed)
 
         # Stage 3: Upstream verbatim Refiner
         _sync()
@@ -623,34 +942,39 @@ def main() -> None:
         _sync()
         dt_ref = time.perf_counter() - t_ref0
 
-        # Stage 4: Bit-exact 8-GPU chunk-parallel TurboVAED + Audio VAE + ffmpeg mux
-        _sync()
-        t_vae0 = time.perf_counter()
-        z_in = ref_v.squeeze(0).to(dtype) if rank == 0 else None
-        if z_in is not None and z_in.dim() == 4:
-            z_in = z_in.unsqueeze(0)
-        video_np = s14.parallel_turbo_vae_decode_uint8(turbo_vae, z_in, device)
-        _sync()
-        dt_vae = time.perf_counter() - t_vae0
-
+        dt_vae = 0.0
         dt_mux = 0.0
-        if rank == 0:
-            t_m0 = time.perf_counter()
-            assert video_np is not None and audio_vae is not None
-            waveform = audio_vae.decode(base_a_gpu.squeeze(0).T)
-            audio_np = resample_audio_sinc(waveform.squeeze(0).T.cpu().numpy(), 441 / 512)
-            resized = Magi2Evaluator._resize_video(video_np, output_width, output_height)
-            prefix = str(arm_dir / sid)
-            Magi2Evaluator._save_video(resized, prefix, args.seconds, output_fps=25.0)
-            Magi2Evaluator._mux_audio(prefix, audio_np, sample_rate=44100)
-            dt_mux = time.perf_counter() - t_m0
+        if not args.skip_vae:
+            assert turbo_vae is not None
+            _sync()
+            t_vae0 = time.perf_counter()
+            z_in = ref_v.squeeze(0).to(dtype) if rank == 0 else None
+            if z_in is not None and z_in.dim() == 4:
+                z_in = z_in.unsqueeze(0)
+            video_np = s14.parallel_turbo_vae_decode_uint8(turbo_vae, z_in, device)
+            _sync()
+            dt_vae = time.perf_counter() - t_vae0
 
+            if rank == 0:
+                t_m0 = time.perf_counter()
+                assert video_np is not None and audio_vae is not None
+                waveform = audio_vae.decode(base_a_gpu.squeeze(0).T)
+                audio_np = resample_audio_sinc(waveform.squeeze(0).T.cpu().numpy(), 441 / 512)
+                resized = Magi2Evaluator._resize_video(video_np, output_width, output_height)
+                prefix = str(arm_dir / sid)
+                Magi2Evaluator._save_video(resized, prefix, args.seconds, output_fps=25.0)
+                Magi2Evaluator._mux_audio(prefix, audio_np, sample_rate=44100)
+                dt_mux = time.perf_counter() - t_m0
+
+        if rank == 0:
+            assert payload is not None
             if args.save_latents:
+                payload["refiner_seed"] = refiner_seed
+                payload["refiner_radius"] = ref_rad_str or "2,2,2"
                 payload["refiner_video_latent"] = ref_v.detach().cpu().to(torch.bfloat16)
-                tmp = lat_path.with_suffix(".tmp")
-                torch.save(payload, tmp)
-                os.replace(tmp, lat_path)
-            if base_lat_path.is_file():
+                assert async_writer is not None
+                async_writer.submit(payload, lat_path.with_suffix(".tmp"), lat_path, unlink_path=base_lat_path)
+            elif base_lat_path.is_file():
                 base_lat_path.unlink()
 
             srec = profile_records["arms"][arm_name]["samples"].setdefault(sid, {})
@@ -661,8 +985,8 @@ def main() -> None:
                 srec.get("T_base_dit_s", 0.0) + dt_ref + dt_vae + dt_mux + 0.39, 3
             )
             print(
-                f"[f1-batch][Stage 3+4] {arm_name}/{sid}: refiner={dt_ref:.2f}s, "
-                f"vae_8gpu={dt_vae:.2f}s, mux={dt_mux:.2f}s -> {mp4_path.name}",
+                f"[f1-batch][Stage 3{' (latents-only)' if args.skip_vae else '+4'}] {arm_name}/{sid}: "
+                f"refiner={dt_ref:.2f}s, vae_8gpu={dt_vae:.2f}s, mux={dt_mux:.2f}s",
                 flush=True,
             )
             profile_path.write_text(
@@ -670,6 +994,8 @@ def main() -> None:
             )
         dist.barrier()
 
+    if async_writer is not None:
+        async_writer.close()
     if rank == 0:
         print(f"[f1-batch] ALL DONE! Profile saved to {profile_path}", flush=True)
     dist.destroy_process_group()

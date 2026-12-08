@@ -131,9 +131,16 @@ def main() -> None:
     parser.add_argument("--lambda-audio", type=float, default=1.5)
     parser.add_argument("--rollout-steps", type=int, default=8, help="Student inference steps for DMD2 rollout")
     parser.add_argument("--sparse-mode", choices=["none", "audio_preserving"], default="none")
+    parser.add_argument(
+        "--sparse-curriculum-start",
+        type=float,
+        default=-1.0,
+        help="Optional fraction in [0,1) (e.g. 0.7) to train Dense first then switch to audio_preserving AP79",
+    )
     parser.add_argument("--sparse-rt", type=int, default=3)
     parser.add_argument("--sparse-rh", type=int, default=1)
     parser.add_argument("--sparse-rw", type=int, default=2)
+    parser.add_argument("--prompts-json", type=Path, default=None, help="Optional large prompt pool (e.g. f1_train10k.json) for prompt-only DMD2")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
 
@@ -171,10 +178,11 @@ def main() -> None:
     rank = dist.get_rank()
     device = torch.device(f"cuda:{local_rank}")
 
-    if args.sparse_mode != "none":
+    if args.sparse_mode != "none" and args.sparse_curriculum_start < 0.0:
         sparse_attn_patch.configure_base_sparse_attention(
             mode=args.sparse_mode, rt=args.sparse_rt, rh=args.sparse_rh, rw=args.sparse_rw
         )
+    sparse_activated = args.sparse_mode != "none" and args.sparse_curriculum_start < 0.0
 
     model = _run_staggered(load_magi2_model, config)
     model.to(device)
@@ -200,14 +208,24 @@ def main() -> None:
         args.save_dir.mkdir(parents=True, exist_ok=True)
         trace_files = sorted(args.traces_dir.glob("*_latents.pt"))
         assert trace_files, f"No *_latents.pt files found in {args.traces_dir}"
+        dmd2_prompt_ids: list[str] = []
+        if args.prompts_json is not None and args.prompts_json.is_file():
+            p_entries = json.loads(args.prompts_json.read_text(encoding="utf-8"))
+            dmd2_prompt_ids = [
+                str(e["sample_id"])
+                for e in p_entries
+                if (args.emb_dir / f"{e['sample_id']}.pt").is_file()
+            ]
         null_cpu = torch.load(args.null_emb_pt, map_location="cpu", weights_only=True).to(torch.bfloat16)
         print(
-            f"[f1-train] stage={args.stage} traces={len(trace_files)} steps={args.steps} "
-            f"sparse={args.sparse_mode} lora={ctrl.param_summary()}",
+            f"[f1-train] stage={args.stage} traces={len(trace_files)} dmd2_prompts={len(dmd2_prompt_ids)} "
+            f"steps={args.steps} sparse={args.sparse_mode} curric={args.sparse_curriculum_start} "
+            f"lora={ctrl.param_summary()}",
             flush=True,
         )
     else:
         trace_files = []
+        dmd2_prompt_ids = []
         null_cpu = None
 
     null_emb = _broadcast_tensor(null_cpu, device, torch.bfloat16)
@@ -236,32 +254,84 @@ def main() -> None:
 
     for step in range(args.steps):
         ts0 = time.perf_counter()
-        # Rank 0 selects trace & timestep cleanly, broadcasts to all 8 CP/EP ranks
+        # Optional 70% Dense -> 30% AP79 sparse curriculum switch
+        if (
+            not sparse_activated
+            and args.sparse_curriculum_start >= 0.0
+            and float(step) >= args.sparse_curriculum_start * float(args.steps)
+        ):
+            sparse_attn_patch.configure_base_sparse_attention(
+                mode="audio_preserving", rt=args.sparse_rt, rh=args.sparse_rh, rw=args.sparse_rw
+            )
+            sparse_activated = True
+            if rank == 0:
+                print(
+                    f"[f1-train] Curriculum switch at step {step}/{args.steps}: "
+                    f"Dense -> audio_preserving (rt={args.sparse_rt}, rh={args.sparse_rh}, rw={args.sparse_rw})",
+                    flush=True,
+                )
+
+        # Rank 0 selects trace (or prompt-only for DMD2) & timestep cleanly, broadcasts to all 8 ranks
         if rank == 0:
-            tf = trace_files[rng.randrange(len(trace_files))]
-            pay = torch.load(tf, map_location="cpu", weights_only=True)
-            sid = str(pay["sample_id"])
-            x0_v_c = pay["video_latent"].float()
-            x1_v_c = pay["init_video_noise"].float()
-            x0_a_c = pay["audio_latent"].float()
-            x1_a_c = pay["init_audio_noise"].float()
+            if args.stage == "dmd2" and dmd2_prompt_ids:
+                sid = dmd2_prompt_ids[rng.randrange(len(dmd2_prompt_ids))]
+                x0_v_c = torch.zeros((1, 48, 32, 32, 56), dtype=torch.float32)
+                x0_a_c = torch.zeros((1, 250, 64), dtype=torch.float32)
+                x1_v_c = torch.randn((1, 48, 32, 32, 56), dtype=torch.float32)
+                x1_a_c = torch.randn((1, 250, 64), dtype=torch.float32)
+                has_mid = 0
+                mid_t = 0.5
+                xm_v_c = x0_v_c
+                xm_a_c = x0_a_c
+            else:
+                tf = trace_files[rng.randrange(len(trace_files))]
+                pay = torch.load(tf, map_location="cpu", weights_only=True)
+                sid = str(pay["sample_id"])
+                x0_v_c = pay["video_latent"].float()
+                x1_v_c = pay["init_video_noise"].float()
+                x0_a_c = pay["audio_latent"].float()
+                x1_a_c = pay["init_audio_noise"].float()
+                if "mid_video_latent" in pay and "mid_audio_latent" in pay and "mid_t" in pay:
+                    has_mid = 1
+                    mid_t = float(pay["mid_t"])
+                    xm_v_c = pay["mid_video_latent"].float()
+                    xm_a_c = pay["mid_audio_latent"].float()
+                else:
+                    has_mid = 0
+                    mid_t = 0.5
+                    xm_v_c = x0_v_c
+                    xm_a_c = x0_a_c
             txt_c = torch.load(args.emb_dir / f"{sid}.pt", map_location="cpu", weights_only=True).to(torch.bfloat16)
-            # Sample shifted flow-matching timestep (50% high-noise [0.5, 0.98], 50% low-noise [0.02, 0.5))
+            # Sample shifted flow-matching timestep (50% high-noise [mid_t, 0.98], 50% low-noise [0.02, mid_t))
             is_high = 1 if (step % 2 == 0) else 0
-            t_val = rng.uniform(0.5, 0.98) if is_high else rng.uniform(0.02, 0.5)
-            meta_t = torch.tensor([float(is_high), t_val], dtype=torch.float64, device=device)
+            t_val = rng.uniform(mid_t, 0.98) if is_high else rng.uniform(0.02, max(0.05, mid_t))
+            # For DMD2, alternate exit step between high-noise and low-noise phases so BOTH adapters train!
+            n_roll = max(2, args.rollout_steps)
+            high_ks = [k for k in range(n_roll) if (1.0 - k / float(n_roll)) >= 0.5]
+            low_ks = [k for k in range(n_roll) if (1.0 - k / float(n_roll)) < 0.5]
+            k_exit = rng.choice(high_ks if (is_high and high_ks) else (low_ks or [n_roll - 1]))
+            meta_t = torch.tensor(
+                [float(is_high), t_val, float(has_mid), float(mid_t), float(k_exit)],
+                dtype=torch.float64,
+                device=device,
+            )
         else:
-            x0_v_c = x1_v_c = x0_a_c = x1_a_c = txt_c = None
-            meta_t = torch.zeros(2, dtype=torch.float64, device=device)
+            x0_v_c = x1_v_c = x0_a_c = x1_a_c = xm_v_c = xm_a_c = txt_c = None
+            meta_t = torch.zeros(5, dtype=torch.float64, device=device)
 
         dist.broadcast(meta_t, src=0)
         mode = "student_high" if int(meta_t[0].item()) == 1 else "student_low"
         t_val = float(meta_t[1].item())
+        has_mid = int(meta_t[2].item()) == 1
+        mid_t = float(meta_t[3].item())
+        k_exit = int(meta_t[4].item())
 
         x0_v = _broadcast_tensor(x0_v_c, device, torch.float32)
         x1_v = _broadcast_tensor(x1_v_c, device, torch.float32)
         x0_a = _broadcast_tensor(x0_a_c, device, torch.float32)
         x1_a = _broadcast_tensor(x1_a_c, device, torch.float32)
+        xm_v = _broadcast_tensor(xm_v_c, device, torch.float32) if has_mid else x0_v
+        xm_a = _broadcast_tensor(xm_a_c, device, torch.float32) if has_mid else x0_a
         txt_emb = _broadcast_tensor(txt_c, device, torch.bfloat16)
 
         cur_lr = _cosine_lr(step, args.steps, args.lr)
@@ -270,29 +340,53 @@ def main() -> None:
             pg["lr"] = cur_lr
 
         if args.stage == "warmstart":
-            xt_v = (1.0 - t_val) * x0_v + t_val * x1_v
-            xt_a = (1.0 - t_val) * x0_a + t_val * x1_a
+            if has_mid and 0.1 < mid_t < 0.9:
+                # Exact piecewise Phased ODE supervision through Teacher midpoint (x_1 -> x_mid -> x_0)
+                if mode == "student_high":
+                    alpha = (t_val - mid_t) / max(1e-4, 1.0 - mid_t)
+                    xt_v = (1.0 - alpha) * xm_v + alpha * x1_v
+                    xt_a = (1.0 - alpha) * xm_a + alpha * x1_a
+                    vt_v = (x1_v - xm_v) / max(1e-4, 1.0 - mid_t)
+                    vt_a = (x1_a - xm_a) / max(1e-4, 1.0 - mid_t)
+                else:
+                    beta = t_val / max(1e-4, mid_t)
+                    xt_v = (1.0 - beta) * x0_v + beta * xm_v
+                    xt_a = (1.0 - beta) * x0_a + beta * xm_a
+                    vt_v = (xm_v - x0_v) / max(1e-4, mid_t)
+                    vt_a = (xm_a - x0_a) / max(1e-4, mid_t)
+            else:
+                xt_v = (1.0 - t_val) * x0_v + t_val * x1_v
+                xt_a = (1.0 - t_val) * x0_a + t_val * x1_a
+                vt_v = x1_v - x0_v
+                vt_a = x1_a - x0_a
+
             ctrl.set_trainable_modes([mode])
             ctrl.set_mode(mode)
             opt.zero_grad(set_to_none=True)
             inp = _build_b1_input(data_proxy, xt_v, xt_a, txt_emb, t_val, device)
             vp_v, vp_a = data_proxy.process_output(model(*inp))
-            loss, info = flow_ode_warmstart_loss(
-                vp_v, vp_a, x0_v, x1_v, x0_a, x1_a, lambda_audio=args.lambda_audio
-            )
+            loss_v = torch.nn.functional.mse_loss(vp_v.float(), vt_v.float())
+            loss_a = torch.nn.functional.mse_loss(vp_a.float(), vt_a.float())
+            loss = loss_v + args.lambda_audio * loss_a
+            info = {
+                "loss_total": round(float(loss.detach().item()), 6),
+                "loss_video": round(float(loss_v.detach().item()), 6),
+                "loss_audio": round(float(loss_a.detach().item()), 6),
+                "used_mid": has_mid,
+                "sparse_active": sparse_activated,
+            }
             loss.backward()
             gnorm = _sync_grads(mode)
             torch.nn.utils.clip_grad_norm_(ctrl.adapter_parameters(mode), 1.0)
             opt.step()
             rec = {"step": step, "mode": mode, "t": round(t_val, 3), "lr": round(cur_lr, 7), "gnorm": round(gnorm, 4), **info}
         else:
-            # W2-T1 Phased-DMD2: multi-step no-grad rollout to boundary, final step with grad -> Critic + Teacher
+            # W2-T1 Phased-DMD2: no-grad rollout up to stochastic exit step k_exit (covers BOTH high & low phases!)
             n_roll = max(2, args.rollout_steps)
-            # Build shifted uniform schedule on [1.0 -> 0.0]
             ts_grid = [1.0 - k / float(n_roll) for k in range(n_roll)]
             zv, za = x1_v.clone(), x1_a.clone()
             with torch.no_grad():
-                for k in range(n_roll - 1):
+                for k in range(k_exit):
                     tk = ts_grid[k]
                     dt_k = tk - ts_grid[k + 1]
                     ctrl.set_mode("student_high" if tk >= 0.5 else "student_low")
@@ -301,7 +395,7 @@ def main() -> None:
                     zv = zv - dt_k * vk_v.float()
                     za = za - dt_k * vk_a.float()
 
-            t_last = ts_grid[-1]
+            t_last = ts_grid[k_exit]
             mode_last = "student_high" if t_last >= 0.5 else "student_low"
             opt_last = opt_high if mode_last == "student_high" else opt_low
             # No-grad last rollout step first so Critic and Student autograd graphs never overlap in VRAM

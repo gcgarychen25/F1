@@ -1,0 +1,12 @@
+[
+  {
+    "name": "clean50_cfg350",
+    "steps": 50,
+    "cfg_drop_t": 350.0,
+    "teacache_thresh": 0.0,
+    "sparse_mode": "none",
+    "refiner_steps": 5,
+    "refiner_radius": "1,1,1",
+    "prompt_batch_size": 1
+  }
+]
