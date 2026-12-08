@@ -1,0 +1,42 @@
+{
+  "cand_dir": "$PSCRATCH/f1/outputs/w1_eval16/f1_ap79_tc012_cfg750_rad111",
+  "num_scored": 16,
+  "mean_synchformer_desync_s": 0.68125,
+  "per_sample_desync_s": {
+    "eval_000": 1.0,
+    "eval_001": 0.0,
+    "eval_002": 1.7,
+    "eval_003": 0.3,
+    "eval_025": 0.7,
+    "eval_026": 1.9,
+    "eval_027": 0.8,
+    "eval_028": 0.1,
+    "eval_050": 0.2,
+    "eval_051": 0.2,
+    "eval_052": 1.6,
+    "eval_053": 0.0,
+    "eval_075": 0.0,
+    "eval_076": 0.0,
+    "eval_077": 1.2,
+    "eval_078": 1.2
+  },
+  "syncnet2_mean_lse_c": 3.5579,
+  "syncnet2_mean_lse_d": 6.5419,
+  "per_sample_syncnet2": {
+    "eval_050": {
+      "lse_c_conf": 3.1542,
+      "lse_d_dist": 5.9478,
+      "av_offset_frames": 0.0
+    },
+    "eval_051": {
+      "lse_c_conf": 2.4626,
+      "lse_d_dist": 4.5968,
+      "av_offset_frames": -0.33
+    },
+    "eval_053": {
+      "lse_c_conf": 5.0569,
+      "lse_d_dist": 9.0812,
+      "av_offset_frames": 3.67
+    }
+  }
+}

@@ -137,6 +137,23 @@
     - `VABench SyncNet2` (`3` talking faces: `eval_050, 051, 053`): **`LSE-C = 3.409`**, **`LSE-D = 7.548`** (`eval_050`: `LSE-C = 3.55, offset = -1.0 f`; `eval_051`: `LSE-C = 3.20, offset = -2.0 f`).
 - **Receipts:** `output/w1-t2/{eval_summary_eval16.json, eval_fair_baseline.json, avsync_fair_baseline.json, batch_profile_62867984.json}`.
 
+## 2026-12-08 — Wave 5: Full 16-Prompt Public Benchmark Scaling (`W1-T2` vs `W1-T3` vs `F1-AP79` vs `F1-Naive79`) Complete (`Jobs 62874259, 62878883, 62879376, 62878884, 62882359`)
+
+- **Jobs:** Generation `62874259` (`t3_dense50` + `f1_ap79`, 32/32 clips, `2h50m`, exit `0`) and `62878884` (`f1_naive79`, 16/16 clips, `1h22m`, exit `0`); Scoring `62878883` (`t3_dense50`), `62879376` (`f1_ap79`), `62882359` (`f1_naive79`), all exit `0`.
+- **Receipt-Verified 4-Row Public Benchmark Table (`prompts/f1_eval16.json`, `N = 16`: `4 VBench + 4 VBench-2.0 + 4 VABench Speech/EventSync + 4 VABench Acoustics/Music`; warm medians exclude 1st-clip cold JIT):**
+  - | Arm (All Zero Training) | Warm Base (s) | Warm Refiner (s) | Warm E2E (s) | Speedup (vs Fair / Stock) | DINO Subj | CLIP-BG | CLIP-T2V | CLAP-T2A | DeSync All-16 / VA8 (s) | SyncNet2 LSE-C / LSE-D | Mel L1 (dB) | AVCorr |
+    | :--- | ---: | ---: | ---: | :---: | ---: | ---: | ---: | ---: | :---: | :---: | ---: | ---: |
+    | `fair_baseline` (`100×2`, `(2,2,2)`) | `574.4` | `104.8` | `690.4` | `1.00× / 1.50×` | `0.8815` | `0.9460` | `0.2642` | `0.2941` | `0.756 / 0.562` | `3.409 / 7.548` | `0.00` | `+0.0510` |
+    | **`t3_dense50_tc012_cfg750_rad111`** | **`233.4`** (`2.46×`) | **`80.4`** (`1.30×`) | **`324.9`** | **`2.12× / 3.20×`** | **`0.8827`** | `0.9419` | `0.2688` | `0.2882` | `0.906 / 0.925` | **`4.550 / 6.497`** | `3.68` | **`+0.0777`** |
+    | **`f1_ap79_tc012_cfg750_rad111`** | **`193.4`** (**`2.97×`**) | **`80.3`** (**`1.31×`**) | **`284.9`** | **`2.41× / 3.65×`** | `0.8338` | `0.9126` | **`0.2721`** | `0.2726` | **`0.681 / 0.550`** | `3.558 / 6.542` | **`5.51`** | `+0.0042` |
+    | `f1_naive79_tc012_cfg750_rad111` | `198.9` (`2.89×`) | `80.7` (`1.30×`) | `291.1` | `2.36× / 3.57×` | `0.8570` | `0.9314` | `0.2689` | `0.2771` | `0.825 / 0.438` | `3.586 / 6.753` | `6.23` | `-0.0084` |
+- **Verified Overnight Conclusions & Teardown:**
+  1. **Zero-training Dense Fast Champion (`t3_dense50_tc012_cfg750_rad111`):** Achieves **`2.12×` vs Fair / `3.20×` vs Stock** (`324.9 s` E2E) while **beating 100-step Fair Baseline** on DINO (`0.8827` vs `0.8815`), CLIP-T2V (`0.2688` vs `0.2642`), Flickering (`0.9841` vs `0.9830`), and SyncNet2 talking-face lip-sync (`LSE-C 4.550 / LSE-D 6.497` vs `3.409 / 7.548`; `+2.5 ms` onset lag).
+  2. **Audio-Preserving `78.8%` Sparse Stack (`f1_ap79_tc012_cfg750_rad111`):** Pushes zero-training speed to **`193.4 s` Base (`2.97×`) / `284.9 s` E2E (`2.41×` vs Fair / `3.65×` vs Stock)**, achieving the **best all-16 Synchformer DeSync (`0.681 s`)** and **highest CLIP-T2V (`0.2721`)** of all 4 arms and outperforming matched `f1_naive79` on wall-clock speed (`-6.2 s/clip`), DeSync (`0.681 s` vs `0.825 s`), SyncNet2 `LSE-D` (`6.542` vs `6.753`), Mel L1 (`5.51` vs `6.23 dB`), and AVCorr (`+0.0042` vs `-0.0084`). The remaining zero-shot DINO/CLIP-BG gap (`0.8338` vs `0.8815`) cleanly motivates sparse-aware co-training in `W1-T6` / `W2-T1`.
+  3. **Clean Perlmutter Teardown (`11:39 EST`):** Cancelled all 6 pending `f1-t2-s1..s6` backfill shards; verified `0` active/pending `f1-*` Slurm jobs, `0` upstream edits to `MAGI-2-preview`, and final `iris` balance **`170.6 / 245.0` GPU node-hrs** (`74.4` node-hrs = `297.6` A100-hrs still free before the `+600` grant).
+- **Receipts:** `output/w1-eval16/{eval16_master_table.json, eval_summary_*.json, eval_*.json, avsync_*.json, batch_profile_*.json}`.
+
+
 
 
 

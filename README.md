@@ -32,7 +32,23 @@ Before touching a single DiT weight, [stage14_fast_patch.py](f1/patches/stage14_
 | **Stage 4: `TurboVAED` 1080p (4-GPU Node-0)** | `583.97 s` cold / `~144 s` active | **`7.48 s` cold / `7.01 s` warm** | **`83.3×` cold / `20.5×` active** | **BIT-EXACT `max_uint8_diff = 0`** across all `1.56B` RGB bytes (`249×1088×1920×3`) |
 | **Stage 4: `TurboVAED` 1080p (8-GPU 2-Node)** | `583.97 s` cold / `~144 s` active | **`5.58 s` cold / `4.57 s` warm** | **`127.8×` cold / `31.5×` active** | **BIT-EXACT `max_uint8_diff = 0`** across all `1.56B` RGB bytes |
 
-- **New Fair System Baseline (`8× A100-80GB`, Warm):** **`~701 s` (`11.7 min` = `1.56 A100-hrs/clip`)**, with **`98.1%`** now pure Stage 2 Base DiT (`582.9 s`) + Stage 3 Refiner (`105.3 s`) — Amdahl's Law completely unblocked for F1 distillation! *(See [docs/F1_MASTER_PLAN.md](docs/F1_MASTER_PLAN.md) for the empirically recalibrated GPU-hour ledger and 3 compute budget tiers.)*
+- **New Fair System Baseline (`8× A100-80GB`, Warm):** **`~690 s` (`11.5 min` = `1.53 A100-hrs/clip`)**, with **`98.4%`** now pure Stage 2 Base DiT (`574.4 s`) + Stage 3 Refiner (`104.8 s`) — Amdahl's Law completely unblocked for F1 distillation!
+
+---
+
+## Week-1 Verified Public Benchmark & Training Smoke Results (`2026-12-08`, `8× A100-80GB`)
+
+Evaluated on our locked stratified 16-prompt public dev slice ([prompts/f1_eval16.json](prompts/f1_eval16.json): `4 VBench + 4 VBench-2.0 + 4 VABench Speech/EventSync + 4 VABench Acoustics/Music`) with official offline `VBench` (`DINO`, `CLIP-BG`, `Temporal Flickering`), `CLIP-L T2V`, `VABench CLAP`, `Synchformer DeSync`, and `SyncNet2 LSE-C/LSE-D` (receipts in [output/w1-eval16/eval16_master_table.json](output/w1-eval16/eval16_master_table.json)):
+
+| Arm (All Zero Training) | Warm Base | Warm Refiner | Warm E2E | Speedup (Fair / Stock) | DINO Subj | CLIP-BG | CLIP-T2V | CLAP-T2A | DeSync All-16 / VA8 | SyncNet2 LSE-C / LSE-D |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `fair_baseline` (`100×2`, `(2,2,2)`) | `574.4 s` | `104.8 s` | `690.4 s` | `1.00× / 1.50×` | `0.8815` | `0.9460` | `0.2642` | `0.2941` | `0.756 s / 0.562 s` | `3.409 / 7.548` |
+| **`t3_dense50_tc012_cfg750_rad111`** | **`233.4 s`** (`2.46×`) | **`80.4 s`** (`1.30×`) | **`324.9 s`** | **`2.12× / 3.20×`** | **`0.8827`** | `0.9419` | `0.2688` | `0.2882` | `0.906 s / 0.925 s` | **`4.550 / 6.497`** |
+| **`f1_ap79_tc012_cfg750_rad111`** | **`193.4 s`** (**`2.97×`**) | **`80.3 s`** (`1.31×`) | **`284.9 s`** | **`2.41× / 3.65×`** | `0.8338` | `0.9126` | **`0.2721`** | `0.2726` | **`0.681 s / 0.550 s`** | `3.558 / 6.542` |
+| `f1_naive79_tc012_cfg750_rad111` | `198.9 s` (`2.89×`) | `80.7 s` (`1.30×`) | `291.1 s` | `2.36× / 3.57×` | `0.8570` | `0.9314` | `0.2689` | `0.2771` | `0.825 s / 0.438 s` | `3.586 / 6.753` |
+
+- **114B Shared-Base Multi-LoRA + Phased-DMD2 Training Verified Live (`Job 62853449`, [smoke_train_report_62853449.json](output/w1-t6-smoke/smoke_train_report_62853449.json)):** `376` LoRA modules (`r=128`, all 3 banks `student_high` / `student_low` / `critic` = only `4.13 GB` FP32 on ONE frozen 114B base), `752/752` active grad tensors, **`-76.0%`** 5-step ODE warm-start loss drop at **`25.43 s/step`** (`62.26 GB` VRAM), and full 3-model Phased-DMD2 + Critic step at **`70.15 s/step`** (`70.68 GB / 80 GB` VRAM, zero offloading).
+- **Refiner `(1,1,1)` Window Ablation (`Job 62853812`):** Near-lossless free **`1.30×`** Refiner speedup (`104.8 s → 80.3 s`, **`PSNR = 33.98 dB`**, `SSIM = 0.9555`, `LPIPS = 0.0268`). *(See [docs/F1_MASTER_PLAN.md](docs/F1_MASTER_PLAN.md) & [docs/F1_RUN_LOG.md](docs/F1_RUN_LOG.md) for all receipts.)*
 
 ---
 

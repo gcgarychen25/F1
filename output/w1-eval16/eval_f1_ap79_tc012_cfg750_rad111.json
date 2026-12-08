@@ -1,0 +1,751 @@
+{
+  "cand_dir": "$PSCRATCH/f1/outputs/w1_eval16/f1_ap79_tc012_cfg750_rad111",
+  "ref_dir": "$PSCRATCH/f1/outputs/w1_t2_fair100/fair_baseline",
+  "num_samples": 16,
+  "summary_mean": {
+    "audio_metrics.audio_logmel_cos": 0.98481,
+    "audio_metrics.audio_logmel_l1_db": 5.50555,
+    "audio_metrics.audio_mfcc_cos": 0.98686,
+    "audio_metrics.audio_onset_corr_vs_ref": 0.64282,
+    "audio_metrics.audio_onset_lag_frames": -0.5625,
+    "audio_metrics.audio_onset_lag_ms": -22.5,
+    "audio_metrics.audio_rms": 0.02114,
+    "audio_metrics.audio_rms_ratio_vs_ref": 1.49466,
+    "audio_metrics.av_onset_motion_corr": 0.00423,
+    "audio_metrics.stereo_lr_ratio": 1.03312,
+    "motion_mean": 0.02044,
+    "public_metrics.clip_text_video_alignment": 0.27209,
+    "public_metrics.vabench_clap_text_audio_alignment": 0.27256,
+    "public_metrics.vbench_clip_background_consistency": 0.91263,
+    "public_metrics.vbench_dino_subject_consistency": 0.83379,
+    "public_metrics.vbench_temporal_flickering": 0.97956,
+    "sharpness_laplacian": 0.00136,
+    "visual_parity.lpips_alex": 0.52429,
+    "visual_parity.motion_ratio_vs_ref": 1.42873,
+    "visual_parity.psnr_db": 13.40056,
+    "visual_parity.sharpness_ratio_vs_ref": 1.07626,
+    "visual_parity.ssim": 0.38461
+  },
+  "per_sample": {
+    "eval_000": {
+      "cand_mp4": "$PSCRATCH/f1/outputs/w1_eval16/f1_ap79_tc012_cfg750_rad111/eval_000.mp4",
+      "meta": {
+        "total_video_frames": 249,
+        "width": 1920,
+        "height": 1088,
+        "fps": 25.0,
+        "has_audio": true,
+        "motion_mean": 0.02907465025782585,
+        "motion_std": 0.007495514117181301,
+        "audio_sr": 44100,
+        "audio_samples": 441344,
+        "audio_duration_s": 10.008
+      },
+      "sharpness_laplacian": 0.001305,
+      "motion_mean": 0.029075,
+      "visual_parity": {
+        "psnr_db": 10.243,
+        "ssim": 0.3039,
+        "lpips_alex": 0.62142,
+        "sharpness_ratio_vs_ref": 1.0013,
+        "motion_ratio_vs_ref": 1.6212
+      },
+      "audio_metrics": {
+        "audio_rms": 0.033679,
+        "stereo_lr_ratio": 1.0,
+        "av_onset_motion_corr": -0.1494,
+        "audio_rms_ratio_vs_ref": 1.0139,
+        "audio_logmel_cos": 0.97528,
+        "audio_logmel_l1_db": 5.6874,
+        "audio_mfcc_cos": 0.97587,
+        "audio_onset_corr_vs_ref": 0.4356,
+        "audio_onset_lag_frames": 0,
+        "audio_onset_lag_ms": 0.0
+      },
+      "public_metrics": {
+        "vbench_temporal_flickering": 0.97093,
+        "vbench_dino_subject_consistency": 0.90215,
+        "vbench_clip_background_consistency": 0.90559,
+        "clip_text_video_alignment": 0.28947,
+        "vabench_clap_text_audio_alignment": 0.2204
+      },
+      "source_benchmark": "VBench",
+      "primary_dimension": "subject_consistency"
+    },
+    "eval_001": {
+      "cand_mp4": "$PSCRATCH/f1/outputs/w1_eval16/f1_ap79_tc012_cfg750_rad111/eval_001.mp4",
+      "meta": {
+        "total_video_frames": 249,
+        "width": 1920,
+        "height": 1088,
+        "fps": 25.0,
+        "has_audio": true,
+        "motion_mean": 0.024758854880928993,
+        "motion_std": 0.00620235363021493,
+        "audio_sr": 44100,
+        "audio_samples": 441344,
+        "audio_duration_s": 10.008
+      },
+      "sharpness_laplacian": 0.000745,
+      "motion_mean": 0.024759,
+      "visual_parity": {
+        "psnr_db": 12.286,
+        "ssim": 0.22145,
+        "lpips_alex": 0.57216,
+        "sharpness_ratio_vs_ref": 1.2956,
+        "motion_ratio_vs_ref": 1.2329
+      },
+      "audio_metrics": {
+        "audio_rms": 0.029849,
+        "stereo_lr_ratio": 1.0,
+        "av_onset_motion_corr": 0.0242,
+        "audio_rms_ratio_vs_ref": 1.4349,
+        "audio_logmel_cos": 0.97829,
+        "audio_logmel_l1_db": 8.9828,
+        "audio_mfcc_cos": 0.98046,
+        "audio_onset_corr_vs_ref": 0.5616,
+        "audio_onset_lag_frames": 0,
+        "audio_onset_lag_ms": 0.0
+      },
+      "public_metrics": {
+        "vbench_temporal_flickering": 0.97524,
+        "vbench_dino_subject_consistency": 0.90717,
+        "vbench_clip_background_consistency": 0.9717,
+        "clip_text_video_alignment": 0.34016,
+        "vabench_clap_text_audio_alignment": 0.15493
+      },
+      "source_benchmark": "VBench",
+      "primary_dimension": "subject_consistency"
+    },
+    "eval_002": {
+      "cand_mp4": "$PSCRATCH/f1/outputs/w1_eval16/f1_ap79_tc012_cfg750_rad111/eval_002.mp4",
+      "meta": {
+        "total_video_frames": 249,
+        "width": 1920,
+        "height": 1088,
+        "fps": 25.0,
+        "has_audio": true,
+        "motion_mean": 0.014960287138819695,
+        "motion_std": 0.014196512289345264,
+        "audio_sr": 44100,
+        "audio_samples": 441344,
+        "audio_duration_s": 10.008
+      },
+      "sharpness_laplacian": 0.000952,
+      "motion_mean": 0.01496,
+      "visual_parity": {
+        "psnr_db": 12.974,
+        "ssim": 0.45233,
+        "lpips_alex": 0.50639,
+        "sharpness_ratio_vs_ref": 1.1434,
+        "motion_ratio_vs_ref": 0.8947
+      },
+      "audio_metrics": {
+        "audio_rms": 0.024988,
+        "stereo_lr_ratio": 1.0,
+        "av_onset_motion_corr": 0.1151,
+        "audio_rms_ratio_vs_ref": 1.1329,
+        "audio_logmel_cos": 0.97888,
+        "audio_logmel_l1_db": 9.8871,
+        "audio_mfcc_cos": 0.98031,
+        "audio_onset_corr_vs_ref": 0.3488,
+        "audio_onset_lag_frames": 0,
+        "audio_onset_lag_ms": 0.0
+      },
+      "public_metrics": {
+        "vbench_temporal_flickering": 0.98504,
+        "vbench_dino_subject_consistency": 0.7299,
+        "vbench_clip_background_consistency": 0.91065,
+        "clip_text_video_alignment": 0.25658,
+        "vabench_clap_text_audio_alignment": 0.14551
+      },
+      "source_benchmark": "VBench",
+      "primary_dimension": "background_consistency"
+    },
+    "eval_003": {
+      "cand_mp4": "$PSCRATCH/f1/outputs/w1_eval16/f1_ap79_tc012_cfg750_rad111/eval_003.mp4",
+      "meta": {
+        "total_video_frames": 249,
+        "width": 1920,
+        "height": 1088,
+        "fps": 25.0,
+        "has_audio": true,
+        "motion_mean": 0.02474149502813816,
+        "motion_std": 0.005641650874167681,
+        "audio_sr": 44100,
+        "audio_samples": 441344,
+        "audio_duration_s": 10.008
+      },
+      "sharpness_laplacian": 0.002329,
+      "motion_mean": 0.024741,
+      "visual_parity": {
+        "psnr_db": 11.818,
+        "ssim": 0.23072,
+        "lpips_alex": 0.57807,
+        "sharpness_ratio_vs_ref": 1.1228,
+        "motion_ratio_vs_ref": 1.1438
+      },
+      "audio_metrics": {
+        "audio_rms": 0.006006,
+        "stereo_lr_ratio": 1.0,
+        "av_onset_motion_corr": -0.0762,
+        "audio_rms_ratio_vs_ref": 5.6661,
+        "audio_logmel_cos": 0.99085,
+        "audio_logmel_l1_db": 9.8368,
+        "audio_mfcc_cos": 0.99314,
+        "audio_onset_corr_vs_ref": 0.8753,
+        "audio_onset_lag_frames": 0,
+        "audio_onset_lag_ms": 0.0
+      },
+      "public_metrics": {
+        "vbench_temporal_flickering": 0.97526,
+        "vbench_dino_subject_consistency": 0.893,
+        "vbench_clip_background_consistency": 0.95456,
+        "clip_text_video_alignment": 0.28155,
+        "vabench_clap_text_audio_alignment": 0.11246
+      },
+      "source_benchmark": "VBench",
+      "primary_dimension": "background_consistency"
+    },
+    "eval_025": {
+      "cand_mp4": "$PSCRATCH/f1/outputs/w1_eval16/f1_ap79_tc012_cfg750_rad111/eval_025.mp4",
+      "meta": {
+        "total_video_frames": 249,
+        "width": 1920,
+        "height": 1088,
+        "fps": 25.0,
+        "has_audio": true,
+        "motion_mean": 0.01526495162397623,
+        "motion_std": 0.012589645572006702,
+        "audio_sr": 44100,
+        "audio_samples": 441344,
+        "audio_duration_s": 10.008
+      },
+      "sharpness_laplacian": 0.000715,
+      "motion_mean": 0.015265,
+      "visual_parity": {
+        "psnr_db": 13.882,
+        "ssim": 0.59233,
+        "lpips_alex": 0.40439,
+        "sharpness_ratio_vs_ref": 0.8095,
+        "motion_ratio_vs_ref": 1.3303
+      },
+      "audio_metrics": {
+        "audio_rms": 2e-06,
+        "stereo_lr_ratio": 1.179,
+        "av_onset_motion_corr": 0.0752,
+        "audio_rms_ratio_vs_ref": 1.1247,
+        "audio_logmel_cos": 1.0,
+        "audio_logmel_l1_db": 0.0067,
+        "audio_mfcc_cos": 0.99996,
+        "audio_onset_corr_vs_ref": 0.5566,
+        "audio_onset_lag_frames": 0,
+        "audio_onset_lag_ms": 0.0
+      },
+      "public_metrics": {
+        "vbench_temporal_flickering": 0.98474,
+        "vbench_dino_subject_consistency": 0.82593,
+        "vbench_clip_background_consistency": 0.94919,
+        "clip_text_video_alignment": 0.28475,
+        "vabench_clap_text_audio_alignment": 0.31287
+      },
+      "source_benchmark": "VBench-2.0",
+      "primary_dimension": "Camera_Motion"
+    },
+    "eval_026": {
+      "cand_mp4": "$PSCRATCH/f1/outputs/w1_eval16/f1_ap79_tc012_cfg750_rad111/eval_026.mp4",
+      "meta": {
+        "total_video_frames": 249,
+        "width": 1920,
+        "height": 1088,
+        "fps": 25.0,
+        "has_audio": true,
+        "motion_mean": 0.05122767761349678,
+        "motion_std": 0.012699399143457413,
+        "audio_sr": 44100,
+        "audio_samples": 441344,
+        "audio_duration_s": 10.008
+      },
+      "sharpness_laplacian": 0.002666,
+      "motion_mean": 0.051228,
+      "visual_parity": {
+        "psnr_db": 11.08,
+        "ssim": 0.22729,
+        "lpips_alex": 0.64867,
+        "sharpness_ratio_vs_ref": 1.3693,
+        "motion_ratio_vs_ref": 1.1681
+      },
+      "audio_metrics": {
+        "audio_rms": 1e-06,
+        "stereo_lr_ratio": 1.0106,
+        "av_onset_motion_corr": 0.0,
+        "audio_rms_ratio_vs_ref": 1.0039,
+        "audio_logmel_cos": 1.0,
+        "audio_logmel_l1_db": 0.0004,
+        "audio_mfcc_cos": 1.0,
+        "audio_onset_corr_vs_ref": 0.9999,
+        "audio_onset_lag_frames": 0,
+        "audio_onset_lag_ms": 0.0
+      },
+      "public_metrics": {
+        "vbench_temporal_flickering": 0.94877,
+        "vbench_dino_subject_consistency": 0.83085,
+        "vbench_clip_background_consistency": 0.94782,
+        "clip_text_video_alignment": 0.29328,
+        "vabench_clap_text_audio_alignment": 0.27054
+      },
+      "source_benchmark": "VBench-2.0",
+      "primary_dimension": "Camera_Motion"
+    },
+    "eval_027": {
+      "cand_mp4": "$PSCRATCH/f1/outputs/w1_eval16/f1_ap79_tc012_cfg750_rad111/eval_027.mp4",
+      "meta": {
+        "total_video_frames": 249,
+        "width": 1920,
+        "height": 1088,
+        "fps": 25.0,
+        "has_audio": true,
+        "motion_mean": 0.03464891016483307,
+        "motion_std": 0.007168477866798639,
+        "audio_sr": 44100,
+        "audio_samples": 441344,
+        "audio_duration_s": 10.008
+      },
+      "sharpness_laplacian": 0.00173,
+      "motion_mean": 0.034649,
+      "visual_parity": {
+        "psnr_db": 13.887,
+        "ssim": 0.31882,
+        "lpips_alex": 0.58266,
+        "sharpness_ratio_vs_ref": 1.089,
+        "motion_ratio_vs_ref": 1.2059
+      },
+      "audio_metrics": {
+        "audio_rms": 2e-06,
+        "stereo_lr_ratio": 1.3401,
+        "av_onset_motion_corr": -0.0359,
+        "audio_rms_ratio_vs_ref": 1.1641,
+        "audio_logmel_cos": 1.0,
+        "audio_logmel_l1_db": 0.0112,
+        "audio_mfcc_cos": 0.99995,
+        "audio_onset_corr_vs_ref": 0.4555,
+        "audio_onset_lag_frames": 0,
+        "audio_onset_lag_ms": 0.0
+      },
+      "public_metrics": {
+        "vbench_temporal_flickering": 0.96535,
+        "vbench_dino_subject_consistency": 0.86253,
+        "vbench_clip_background_consistency": 0.98178,
+        "clip_text_video_alignment": 0.28532,
+        "vabench_clap_text_audio_alignment": 0.2648
+      },
+      "source_benchmark": "VBench-2.0",
+      "primary_dimension": "Camera_Motion"
+    },
+    "eval_028": {
+      "cand_mp4": "$PSCRATCH/f1/outputs/w1_eval16/f1_ap79_tc012_cfg750_rad111/eval_028.mp4",
+      "meta": {
+        "total_video_frames": 249,
+        "width": 1920,
+        "height": 1088,
+        "fps": 25.0,
+        "has_audio": true,
+        "motion_mean": 0.027863968163728714,
+        "motion_std": 0.007206425070762634,
+        "audio_sr": 44100,
+        "audio_samples": 441344,
+        "audio_duration_s": 10.008
+      },
+      "sharpness_laplacian": 0.001531,
+      "motion_mean": 0.027864,
+      "visual_parity": {
+        "psnr_db": 13.367,
+        "ssim": 0.38417,
+        "lpips_alex": 0.50156,
+        "sharpness_ratio_vs_ref": 1.1084,
+        "motion_ratio_vs_ref": 0.9821
+      },
+      "audio_metrics": {
+        "audio_rms": 0.014339,
+        "stereo_lr_ratio": 1.0001,
+        "av_onset_motion_corr": 0.0615,
+        "audio_rms_ratio_vs_ref": 0.7945,
+        "audio_logmel_cos": 0.97814,
+        "audio_logmel_l1_db": 5.7492,
+        "audio_mfcc_cos": 0.97962,
+        "audio_onset_corr_vs_ref": 0.6642,
+        "audio_onset_lag_frames": 0,
+        "audio_onset_lag_ms": 0.0
+      },
+      "public_metrics": {
+        "vbench_temporal_flickering": 0.97214,
+        "vbench_dino_subject_consistency": 0.78445,
+        "vbench_clip_background_consistency": 0.92929,
+        "clip_text_video_alignment": 0.27561,
+        "vabench_clap_text_audio_alignment": 0.37355
+      },
+      "source_benchmark": "VBench-2.0",
+      "primary_dimension": "Mechanics"
+    },
+    "eval_050": {
+      "cand_mp4": "$PSCRATCH/f1/outputs/w1_eval16/f1_ap79_tc012_cfg750_rad111/eval_050.mp4",
+      "meta": {
+        "total_video_frames": 249,
+        "width": 1920,
+        "height": 1088,
+        "fps": 25.0,
+        "has_audio": true,
+        "motion_mean": 0.00402803672477603,
+        "motion_std": 0.006637889891862869,
+        "audio_sr": 44100,
+        "audio_samples": 441344,
+        "audio_duration_s": 10.008
+      },
+      "sharpness_laplacian": 0.000718,
+      "motion_mean": 0.004028,
+      "visual_parity": {
+        "psnr_db": 11.947,
+        "ssim": 0.48339,
+        "lpips_alex": 0.45601,
+        "sharpness_ratio_vs_ref": 0.9687,
+        "motion_ratio_vs_ref": 1.8853
+      },
+      "audio_metrics": {
+        "audio_rms": 0.032792,
+        "stereo_lr_ratio": 0.9999,
+        "av_onset_motion_corr": 0.1365,
+        "audio_rms_ratio_vs_ref": 0.9785,
+        "audio_logmel_cos": 0.99215,
+        "audio_logmel_l1_db": 4.0559,
+        "audio_mfcc_cos": 0.99367,
+        "audio_onset_corr_vs_ref": 0.8299,
+        "audio_onset_lag_frames": 0,
+        "audio_onset_lag_ms": 0.0
+      },
+      "public_metrics": {
+        "vbench_temporal_flickering": 0.99597,
+        "vbench_dino_subject_consistency": 0.56434,
+        "vbench_clip_background_consistency": 0.72748,
+        "clip_text_video_alignment": 0.27806,
+        "vabench_clap_text_audio_alignment": 0.34297
+      },
+      "source_benchmark": "VABench",
+      "primary_dimension": "easy_human_language"
+    },
+    "eval_051": {
+      "cand_mp4": "$PSCRATCH/f1/outputs/w1_eval16/f1_ap79_tc012_cfg750_rad111/eval_051.mp4",
+      "meta": {
+        "total_video_frames": 249,
+        "width": 1920,
+        "height": 1088,
+        "fps": 25.0,
+        "has_audio": true,
+        "motion_mean": 0.0015488298377022147,
+        "motion_std": 0.004191703163087368,
+        "audio_sr": 44100,
+        "audio_samples": 441344,
+        "audio_duration_s": 10.008
+      },
+      "sharpness_laplacian": 0.000128,
+      "motion_mean": 0.001549,
+      "visual_parity": {
+        "psnr_db": 16.485,
+        "ssim": 0.49599,
+        "lpips_alex": 0.55433,
+        "sharpness_ratio_vs_ref": 0.5167,
+        "motion_ratio_vs_ref": 0.9097
+      },
+      "audio_metrics": {
+        "audio_rms": 0.032208,
+        "stereo_lr_ratio": 1.0,
+        "av_onset_motion_corr": 0.0491,
+        "audio_rms_ratio_vs_ref": 1.1463,
+        "audio_logmel_cos": 0.95936,
+        "audio_logmel_l1_db": 8.3039,
+        "audio_mfcc_cos": 0.96323,
+        "audio_onset_corr_vs_ref": 0.4806,
+        "audio_onset_lag_frames": -9,
+        "audio_onset_lag_ms": -360.0
+      },
+      "public_metrics": {
+        "vbench_temporal_flickering": 0.99845,
+        "vbench_dino_subject_consistency": 0.95989,
+        "vbench_clip_background_consistency": 0.93787,
+        "clip_text_video_alignment": 0.23383,
+        "vabench_clap_text_audio_alignment": 0.32041
+      },
+      "source_benchmark": "VABench",
+      "primary_dimension": "easy_human_language"
+    },
+    "eval_052": {
+      "cand_mp4": "$PSCRATCH/f1/outputs/w1_eval16/f1_ap79_tc012_cfg750_rad111/eval_052.mp4",
+      "meta": {
+        "total_video_frames": 249,
+        "width": 1920,
+        "height": 1088,
+        "fps": 25.0,
+        "has_audio": true,
+        "motion_mean": 0.03247864916920662,
+        "motion_std": 0.007851922884583473,
+        "audio_sr": 44100,
+        "audio_samples": 441344,
+        "audio_duration_s": 10.008
+      },
+      "sharpness_laplacian": 0.003125,
+      "motion_mean": 0.032479,
+      "visual_parity": {
+        "psnr_db": 13.012,
+        "ssim": 0.25108,
+        "lpips_alex": 0.58957,
+        "sharpness_ratio_vs_ref": 1.4216,
+        "motion_ratio_vs_ref": 1.1421
+      },
+      "audio_metrics": {
+        "audio_rms": 0.030818,
+        "stereo_lr_ratio": 1.0,
+        "av_onset_motion_corr": -0.0529,
+        "audio_rms_ratio_vs_ref": 0.9485,
+        "audio_logmel_cos": 0.9888,
+        "audio_logmel_l1_db": 5.019,
+        "audio_mfcc_cos": 0.98935,
+        "audio_onset_corr_vs_ref": 0.8647,
+        "audio_onset_lag_frames": 0,
+        "audio_onset_lag_ms": 0.0
+      },
+      "public_metrics": {
+        "vbench_temporal_flickering": 0.96752,
+        "vbench_dino_subject_consistency": 0.89343,
+        "vbench_clip_background_consistency": 0.94081,
+        "clip_text_video_alignment": 0.23667,
+        "vabench_clap_text_audio_alignment": 0.31623
+      },
+      "source_benchmark": "VABench",
+      "primary_dimension": "easy_human_language"
+    },
+    "eval_053": {
+      "cand_mp4": "$PSCRATCH/f1/outputs/w1_eval16/f1_ap79_tc012_cfg750_rad111/eval_053.mp4",
+      "meta": {
+        "total_video_frames": 249,
+        "width": 1920,
+        "height": 1088,
+        "fps": 25.0,
+        "has_audio": true,
+        "motion_mean": 0.020204972475767136,
+        "motion_std": 0.021144645288586617,
+        "audio_sr": 44100,
+        "audio_samples": 441344,
+        "audio_duration_s": 10.008
+      },
+      "sharpness_laplacian": 0.001556,
+      "motion_mean": 0.020205,
+      "visual_parity": {
+        "psnr_db": 10.733,
+        "ssim": 0.1943,
+        "lpips_alex": 0.67266,
+        "sharpness_ratio_vs_ref": 0.7489,
+        "motion_ratio_vs_ref": 2.7561
+      },
+      "audio_metrics": {
+        "audio_rms": 0.03345,
+        "stereo_lr_ratio": 1.0,
+        "av_onset_motion_corr": -0.1237,
+        "audio_rms_ratio_vs_ref": 0.9959,
+        "audio_logmel_cos": 0.96022,
+        "audio_logmel_l1_db": 7.9692,
+        "audio_mfcc_cos": 0.96962,
+        "audio_onset_corr_vs_ref": 0.6493,
+        "audio_onset_lag_frames": 0,
+        "audio_onset_lag_ms": 0.0
+      },
+      "public_metrics": {
+        "vbench_temporal_flickering": 0.9798,
+        "vbench_dino_subject_consistency": 0.57261,
+        "vbench_clip_background_consistency": 0.65426,
+        "clip_text_video_alignment": 0.2175,
+        "vabench_clap_text_audio_alignment": 0.25155
+      },
+      "source_benchmark": "VABench",
+      "primary_dimension": "easy_human_language"
+    },
+    "eval_075": {
+      "cand_mp4": "$PSCRATCH/f1/outputs/w1_eval16/f1_ap79_tc012_cfg750_rad111/eval_075.mp4",
+      "meta": {
+        "total_video_frames": 249,
+        "width": 1920,
+        "height": 1088,
+        "fps": 25.0,
+        "has_audio": true,
+        "motion_mean": 0.0051960754208266735,
+        "motion_std": 0.004296081140637398,
+        "audio_sr": 44100,
+        "audio_samples": 441344,
+        "audio_duration_s": 10.008
+      },
+      "sharpness_laplacian": 0.000529,
+      "motion_mean": 0.005196,
+      "visual_parity": {
+        "psnr_db": 19.477,
+        "ssim": 0.67627,
+        "lpips_alex": 0.31747,
+        "sharpness_ratio_vs_ref": 0.9742,
+        "motion_ratio_vs_ref": 1.1824
+      },
+      "audio_metrics": {
+        "audio_rms": 0.018514,
+        "stereo_lr_ratio": 1.0001,
+        "av_onset_motion_corr": 0.0963,
+        "audio_rms_ratio_vs_ref": 1.0822,
+        "audio_logmel_cos": 0.99482,
+        "audio_logmel_l1_db": 1.2713,
+        "audio_mfcc_cos": 0.99591,
+        "audio_onset_corr_vs_ref": 0.5306,
+        "audio_onset_lag_frames": 0,
+        "audio_onset_lag_ms": 0.0
+      },
+      "public_metrics": {
+        "vbench_temporal_flickering": 0.9948,
+        "vbench_dino_subject_consistency": 0.82284,
+        "vbench_clip_background_consistency": 0.91024,
+        "clip_text_video_alignment": 0.32016,
+        "vabench_clap_text_audio_alignment": 0.2178
+      },
+      "source_benchmark": "VABench",
+      "primary_dimension": "easy_Physical_Interaction_and_Acoustic_Phenomena"
+    },
+    "eval_076": {
+      "cand_mp4": "$PSCRATCH/f1/outputs/w1_eval16/f1_ap79_tc012_cfg750_rad111/eval_076.mp4",
+      "meta": {
+        "total_video_frames": 249,
+        "width": 1920,
+        "height": 1088,
+        "fps": 25.0,
+        "has_audio": true,
+        "motion_mean": 0.02073429524898529,
+        "motion_std": 0.00887862965464592,
+        "audio_sr": 44100,
+        "audio_samples": 441344,
+        "audio_duration_s": 10.008
+      },
+      "sharpness_laplacian": 0.000471,
+      "motion_mean": 0.020734,
+      "visual_parity": {
+        "psnr_db": 10.712,
+        "ssim": 0.36629,
+        "lpips_alex": 0.61861,
+        "sharpness_ratio_vs_ref": 0.7251,
+        "motion_ratio_vs_ref": 1.4307
+      },
+      "audio_metrics": {
+        "audio_rms": 0.014498,
+        "stereo_lr_ratio": 1.0,
+        "av_onset_motion_corr": -0.0026,
+        "audio_rms_ratio_vs_ref": 3.3054,
+        "audio_logmel_cos": 0.99024,
+        "audio_logmel_l1_db": 9.4598,
+        "audio_mfcc_cos": 0.99126,
+        "audio_onset_corr_vs_ref": 0.38,
+        "audio_onset_lag_frames": 0,
+        "audio_onset_lag_ms": 0.0
+      },
+      "public_metrics": {
+        "vbench_temporal_flickering": 0.97927,
+        "vbench_dino_subject_consistency": 0.89348,
+        "vbench_clip_background_consistency": 0.96926,
+        "clip_text_video_alignment": 0.26772,
+        "vabench_clap_text_audio_alignment": 0.428
+      },
+      "source_benchmark": "VABench",
+      "primary_dimension": "easy_Physical_Interaction_and_Acoustic_Phenomena"
+    },
+    "eval_077": {
+      "cand_mp4": "$PSCRATCH/f1/outputs/w1_eval16/f1_ap79_tc012_cfg750_rad111/eval_077.mp4",
+      "meta": {
+        "total_video_frames": 249,
+        "width": 1920,
+        "height": 1088,
+        "fps": 25.0,
+        "has_audio": true,
+        "motion_mean": 0.002337321639060974,
+        "motion_std": 0.0012290567392483354,
+        "audio_sr": 44100,
+        "audio_samples": 441344,
+        "audio_duration_s": 10.008
+      },
+      "sharpness_laplacian": 0.002446,
+      "motion_mean": 0.002337,
+      "visual_parity": {
+        "psnr_db": 20.001,
+        "ssim": 0.66225,
+        "lpips_alex": 0.2404,
+        "sharpness_ratio_vs_ref": 2.5351,
+        "motion_ratio_vs_ref": 3.2055
+      },
+      "audio_metrics": {
+        "audio_rms": 0.034521,
+        "stereo_lr_ratio": 1.0,
+        "av_onset_motion_corr": -0.0284,
+        "audio_rms_ratio_vs_ref": 1.0733,
+        "audio_logmel_cos": 0.97446,
+        "audio_logmel_l1_db": 6.8873,
+        "audio_mfcc_cos": 0.98152,
+        "audio_onset_corr_vs_ref": 0.689,
+        "audio_onset_lag_frames": 0,
+        "audio_onset_lag_ms": 0.0
+      },
+      "public_metrics": {
+        "vbench_temporal_flickering": 0.99766,
+        "vbench_dino_subject_consistency": 0.97322,
+        "vbench_clip_background_consistency": 0.98827,
+        "clip_text_video_alignment": 0.24819,
+        "vabench_clap_text_audio_alignment": 0.30719
+      },
+      "source_benchmark": "VABench",
+      "primary_dimension": "easy_Physical_Interaction_and_Acoustic_Phenomena"
+    },
+    "eval_078": {
+      "cand_mp4": "$PSCRATCH/f1/outputs/w1_eval16/f1_ap79_tc012_cfg750_rad111/eval_078.mp4",
+      "meta": {
+        "total_video_frames": 249,
+        "width": 1920,
+        "height": 1088,
+        "fps": 25.0,
+        "has_audio": true,
+        "motion_mean": 0.01794738881289959,
+        "motion_std": 0.006276517175137997,
+        "audio_sr": 44100,
+        "audio_samples": 441344,
+        "audio_duration_s": 10.008
+      },
+      "sharpness_laplacian": 0.00087,
+      "motion_mean": 0.017947,
+      "visual_parity": {
+        "psnr_db": 12.505,
+        "ssim": 0.29316,
+        "lpips_alex": 0.52421,
+        "sharpness_ratio_vs_ref": 0.3906,
+        "motion_ratio_vs_ref": 0.7689
+      },
+      "audio_metrics": {
+        "audio_rms": 0.032494,
+        "stereo_lr_ratio": 1.0001,
+        "av_onset_motion_corr": -0.0211,
+        "audio_rms_ratio_vs_ref": 1.0495,
+        "audio_logmel_cos": 0.99541,
+        "audio_logmel_l1_db": 4.9608,
+        "audio_mfcc_cos": 0.99589,
+        "audio_onset_corr_vs_ref": 0.9635,
+        "audio_onset_lag_frames": 0,
+        "audio_onset_lag_ms": 0.0
+      },
+      "public_metrics": {
+        "vbench_temporal_flickering": 0.98205,
+        "vbench_dino_subject_consistency": 0.92478,
+        "vbench_clip_background_consistency": 0.92334,
+        "clip_text_video_alignment": 0.24452,
+        "vabench_clap_text_audio_alignment": 0.3218
+      },
+      "source_benchmark": "VABench",
+      "primary_dimension": "easy_Physical_Interaction_and_Acoustic_Phenomena"
+    }
+  }
+}
