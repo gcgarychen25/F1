@@ -66,7 +66,9 @@ def install_refiner_training_autograd_patches(model: nn.Module, enable_grad_ckpt
         refiner_mod._f1_refiner_autograd_patched = True
 
     if enable_grad_ckpt:
-        for layer in getattr(model, "layers", []):
+        block = getattr(model, "block", None)
+        layer_list = getattr(block, "layers", None) if block is not None else getattr(model, "layers", [])
+        for layer in layer_list or []:
             if getattr(layer, "_f1_ckpt_wrapped", False):
                 continue
             orig_fwd = layer.forward
@@ -117,7 +119,9 @@ def attach_refiner_lora(
         setattr(parent, attr, wrapped)
         ctrl.wrapped_modules.append(f"{prefix}.{attr}")
 
-    for idx, layer in enumerate(getattr(model, "layers", [])):
+    block = getattr(model, "block", None)
+    layer_list = getattr(block, "layers", None) if block is not None else getattr(model, "layers", [])
+    for idx, layer in enumerate(layer_list or []):
         if hasattr(layer, "attention"):
             for attr in ("linear_qkv", "linear_proj", "linear_g"):
                 _wrap_attr(layer.attention, attr, f"refiner.layers.{idx}.attention")

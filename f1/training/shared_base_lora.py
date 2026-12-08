@@ -689,11 +689,8 @@ def install_magi2_training_autograd_patches(model: nn.Module, enable_grad_ckpt: 
         def _diff_pre_fwd(x, coords_mapping, video_idx, audio_idx, text_idx, time_idx):
             if not torch.is_grad_enabled():
                 return orig_pre_fwd(x, coords_mapping, video_idx, audio_idx, text_idx, time_idx)
-            rope = pre.rope_embedder(coords_mapping)
+            rope = pre.rope(coords_mapping)
             out = torch.zeros((x.shape[0], pre.adapter_dim), device=x.device, dtype=torch.float32)
-            if time_idx.numel() > 0:
-                t_val = pre.time_embedder(x.index_select(0, time_idx)[:, : pre.config.time_in_channels]).float()
-                out = out.index_add(0, time_idx, t_val)
             if text_idx.numel() > 0:
                 txt_val = pre.text_embedder(x.index_select(0, text_idx)[:, : pre.config.text_in_channels]).float()
                 out = out.index_add(0, text_idx, txt_val)

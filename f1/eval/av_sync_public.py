@@ -249,11 +249,12 @@ def main() -> None:
     assert mp4s, f"No MP4 files matched {args.cand_dir}/{args.glob}"
     desync = score_desync_synchformer(mp4s, args.vabench_root, args.cache_dir, device=args.device)
     mean_desync = round(float(np.mean(list(desync.values()))), 5) if desync else None
-    syncnet_res = (
-        score_syncnet2_lipsync(mp4s, args.vabench_root, args.cache_dir, device=args.device)
-        if args.run_syncnet
-        else {}
-    )
+    syncnet_res: dict[str, dict[str, float]] = {}
+    if args.run_syncnet:
+        try:
+            syncnet_res = score_syncnet2_lipsync(mp4s, args.vabench_root, args.cache_dir, device=args.device)
+        except Exception as exc:
+            print(f"[av-sync] WARN SyncNet2 unavailable: {exc}", flush=True)
     mean_lsec = (
         round(float(np.mean([v["lse_c_conf"] for v in syncnet_res.values()])), 4) if syncnet_res else None
     )
