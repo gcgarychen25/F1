@@ -1,0 +1,53 @@
+{
+  "suite_name": "F1-Hybrid-Public-100",
+  "total_prompts": 100,
+  "dev_slice_prompts": 16,
+  "probe_slice_prompts": 4,
+  "sources": {
+    "VBench": {
+      "repo": "https://github.com/Vchitect/VBench",
+      "commit_sha": "fd18b3d055cb0fc6f066ca90fe2c3c8cbb698490",
+      "count": 25,
+      "indices": "eval_000..eval_024"
+    },
+    "VBench-2.0": {
+      "repo": "https://github.com/Vchitect/VBench",
+      "commit_sha": "fd18b3d055cb0fc6f066ca90fe2c3c8cbb698490",
+      "count": 25,
+      "indices": "eval_025..eval_049"
+    },
+    "VABench": {
+      "repo": "https://github.com/tanABCC/VABench",
+      "paper": "https://arxiv.org/abs/2512.09299",
+      "commit_sha": "12b9617a900a9eca1691da6b7115ce3d58f53a16",
+      "count": 50,
+      "indices": "eval_050..eval_099"
+    }
+  },
+  "probe4_summary": [
+    {
+      "sample_id": "eval_000",
+      "source_benchmark": "VBench",
+      "primary_dimension": "subject_consistency",
+      "raw_prompt_en": "an airplane accelerating to gain speed"
+    },
+    {
+      "sample_id": "eval_025",
+      "source_benchmark": "VBench-2.0",
+      "primary_dimension": "Camera_Motion",
+      "raw_prompt_en": "Mount Fuji, First-person perspective, oblique shot, airborne dolly movement."
+    },
+    {
+      "sample_id": "eval_050",
+      "source_benchmark": "VABench",
+      "primary_dimension": "easy_human_language",
+      "raw_prompt_en": "A news anchor delivers the evening news in a clear, standard, and neutral tone, saying: \"Good evening, ladies and gentlemen, and welcome to "
+    },
+    {
+      "sample_id": "eval_075",
+      "source_benchmark": "VABench",
+      "primary_dimension": "easy_Physical_Interaction_and_Acoustic_Phenomena",
+      "raw_prompt_en": "A glass marble falls onto a tile floor, bounces three times, and then rolls to a stop."
+    }
+  ]
+}

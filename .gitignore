@@ -12,6 +12,8 @@ dist/
 .cache/
 .upstream/
 artifacts/
+docs/*_PROPOSAL.md
+*.local.md
 # Keep curated profiling JSONs, CSVs, and Markdown receipts in version control;
 # exclude multi-hundred-GB weights, raw videos, and binary caches.
 checkpoints/

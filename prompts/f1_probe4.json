@@ -1,0 +1,260 @@
+[
+  {
+    "sample_id": "eval_000",
+    "index": 0,
+    "category": "vbench_16dim",
+    "seed": 1000,
+    "source_benchmark": "VBench",
+    "source_repo": "Vchitect/VBench",
+    "source_file": "vbench/VBench_full_info.json",
+    "source_index": 280,
+    "primary_dimension": "subject_consistency",
+    "dimensions": [
+      "subject_consistency",
+      "dynamic_degree",
+      "motion_smoothness"
+    ],
+    "raw_prompt_en": "an airplane accelerating to gain speed",
+    "augmented_prompt_en": "A sleek, modern airplane, painted in a striking blue and white livery, sits on a sunlit runway, engines roaring to life. The camera captures a close-up of the powerful jet engines as they begin to spool up, emitting a deep, resonant hum. The scene shifts to a side view, showing the aircraft's wheels starting to roll, kicking up small puffs of dust from the tarmac. As the plane gains speed, the background blurs, emphasizing its rapid acceleration. The nose of the aircraft begins to lift slightly, hinting at the imminent takeoff, with the sun glinting off its polished fuselage, creating a sense of anticipation and excitement.",
+    "raw_prompt_vision": "A sleek, modern airplane, painted in a striking blue and white livery, sits on a sunlit runway, engines roaring to life. The camera captures a close-up of the powerful jet engines as they begin to spool up, emitting a deep, resonant hum. The scene shifts to a side view, showing the aircraft's wheels starting to roll, kicking up small puffs of dust from the tarmac. As the plane gains speed, the background blurs, emphasizing its rapid acceleration. The nose of the aircraft begins to lift slightly, hinting at the imminent takeoff, with the sun glinting off its polished fuselage, creating a sense of anticipation and excitement.",
+    "raw_prompt_audio": "Natural realistic environmental ambient sound matching: an airplane accelerating to gain speed",
+    "prompt_json": {
+      "global_layer": {
+        "context": "VBench (subject_consistency)",
+        "description": "A sleek, modern airplane, painted in a striking blue and white livery, sits on a sunlit runway, engines roaring to life. The camera captures a close-up of the powerful jet engines as they begin to spool up, emitting a deep, resonant hum. The scene shifts to a side view, showing the aircraft's wheels starting to roll, kicking up small puffs of dust from the tarmac. As the plane gains speed, the background blurs, emphasizing its rapid acceleration. The nose of the aircraft begins to lift slightly, hinting at the imminent takeoff, with the sun glinting off its polished fuselage, creating a sense of anticipation and excitement.",
+        "aesthetics": {
+          "style": "naturalistic high-definition cinematic cinematography",
+          "mood_atmosphere": "faithful to scene description"
+        },
+        "audio_baseline": {
+          "ambience": "Natural realistic environmental ambient sound matching the scene: an airplane accelerating to gain speed",
+          "dialogue": {
+            "language": "",
+            "speaker_tags": []
+          }
+        },
+        "video_metadata": {
+          "duration": 10.0,
+          "aspect_ratio": "16:9"
+        }
+      },
+      "dynamic_layer": {
+        "timeline_segments": [
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:00.0-00:05.0",
+              "segment_description": "A sleek, modern airplane, painted in a striking blue and white livery, sits on a sunlit runway, engines roaring to life. The camera captures a close-up of the powerful jet engines as they begin to spool up, emitting a deep, resonant hum."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          },
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:05.0-00:10.0",
+              "segment_description": "The scene shifts to a side view, showing the aircraft's wheels starting to roll, kicking up small puffs of dust from the tarmac. As the plane gains speed, the background blurs, emphasizing its rapid acceleration. The nose of the aircraft begins to lift slightly, hinting at the imminent takeoff, with the sun glinting off its polished fuselage, creating a sense of anticipation and excitement."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          }
+        ]
+      },
+      "reference_layer": []
+    }
+  },
+  {
+    "sample_id": "eval_025",
+    "index": 25,
+    "category": "vbench2_physics_camera",
+    "seed": 1025,
+    "source_benchmark": "VBench-2.0",
+    "source_repo": "Vchitect/VBench",
+    "source_file": "VBench-2.0/prompts/VBench2_full_text_info.json",
+    "source_index": 218,
+    "primary_dimension": "Camera_Motion",
+    "dimensions": [
+      "Camera_Motion"
+    ],
+    "raw_prompt_en": "Mount Fuji, First-person perspective, oblique shot, airborne dolly movement.",
+    "augmented_prompt_en": "From a first-person perspective, the viewer soars gracefully above the serene landscape, capturing Mount Fuji's majestic peak from an oblique angle. The camera glides smoothly, revealing the snow-capped summit bathed in the soft glow of dawn, with wisps of clouds gently caressing its slopes. As the dolly movement continues, the lush greenery of the surrounding forests comes into view, contrasting beautifully with the mountain's pristine white. The scene transitions to reveal the tranquil waters of a nearby lake, reflecting Mount Fuji's grandeur, while the horizon stretches endlessly, offering a breathtaking panorama of nature's splendor.",
+    "raw_prompt_vision": "From a first-person perspective, the viewer soars gracefully above the serene landscape, capturing Mount Fuji's majestic peak from an oblique angle. The camera glides smoothly, revealing the snow-capped summit bathed in the soft glow of dawn, with wisps of clouds gently caressing its slopes. As the dolly movement continues, the lush greenery of the surrounding forests comes into view, contrasting beautifully with the mountain's pristine white. The scene transitions to reveal the tranquil waters of a nearby lake, reflecting Mount Fuji's grandeur, while the horizon stretches endlessly, offering a breathtaking panorama of nature's splendor.",
+    "raw_prompt_audio": "Physically accurate ambient and contact foley sound matching: Mount Fuji, First-person perspective, oblique shot, airborne dolly movement.",
+    "prompt_json": {
+      "global_layer": {
+        "context": "VBench-2.0 (Camera_Motion)",
+        "description": "From a first-person perspective, the viewer soars gracefully above the serene landscape, capturing Mount Fuji's majestic peak from an oblique angle. The camera glides smoothly, revealing the snow-capped summit bathed in the soft glow of dawn, with wisps of clouds gently caressing its slopes. As the dolly movement continues, the lush greenery of the surrounding forests comes into view, contrasting beautifully with the mountain's pristine white. The scene transitions to reveal the tranquil waters of a nearby lake, reflecting Mount Fuji's grandeur, while the horizon stretches endlessly, offering a breathtaking panorama of nature's splendor.",
+        "aesthetics": {
+          "style": "naturalistic high-definition cinematic cinematography",
+          "mood_atmosphere": "faithful to scene description"
+        },
+        "audio_baseline": {
+          "ambience": "Physically accurate environmental sound and foley matching: Mount Fuji, First-person perspective, oblique shot, airborne dolly movement.",
+          "dialogue": {
+            "language": "",
+            "speaker_tags": []
+          }
+        },
+        "video_metadata": {
+          "duration": 10.0,
+          "aspect_ratio": "16:9"
+        }
+      },
+      "dynamic_layer": {
+        "timeline_segments": [
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:00.0-00:05.0",
+              "segment_description": "From a first-person perspective, the viewer soars gracefully above the serene landscape, capturing Mount Fuji's majestic peak from an oblique angle. The camera glides smoothly, revealing the snow-capped summit bathed in the soft glow of dawn, with wisps of clouds gently caressing its slopes."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          },
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:05.0-00:10.0",
+              "segment_description": "As the dolly movement continues, the lush greenery of the surrounding forests comes into view, contrasting beautifully with the mountain's pristine white. The scene transitions to reveal the tranquil waters of a nearby lake, reflecting Mount Fuji's grandeur, while the horizon stretches endlessly, offering a breathtaking panorama of nature's splendor."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          }
+        ]
+      },
+      "reference_layer": []
+    }
+  },
+  {
+    "sample_id": "eval_050",
+    "index": 50,
+    "category": "vabench_speech_eventsync",
+    "seed": 1050,
+    "source_benchmark": "VABench",
+    "source_repo": "tanABCC/VABench",
+    "source_file": "json_files/json_text/easy_human_language.json",
+    "source_index": 0,
+    "primary_dimension": "easy_human_language",
+    "dimensions": [
+      "easy_human_language"
+    ],
+    "raw_prompt_en": "A news anchor delivers the evening news in a clear, standard, and neutral tone, saying: \"Good evening, ladies and gentlemen, and welcome to the evening news.\"",
+    "augmented_prompt_en": "A news anchor delivers the evening news in a clear, standard, and neutral tone, saying: \"Good evening, ladies and gentlemen, and welcome to the evening news.\"",
+    "raw_prompt_vision": "A news anchor sitting at a desk in a studio, facing the camera, delivering the evening news.",
+    "raw_prompt_audio": "Clear, standard, and neutral male or female voice saying: \"Good evening, ladies and gentlemen, and welcome to the evening news.\"",
+    "prompt_json": {
+      "global_layer": {
+        "context": "VABench (easy_human_language)",
+        "description": "A news anchor delivers the evening news in a clear, standard, and neutral tone, saying: \"Good evening, ladies and gentlemen, and welcome to the evening news.\"",
+        "aesthetics": {
+          "style": "naturalistic high-definition cinematic cinematography",
+          "mood_atmosphere": "faithful to scene description"
+        },
+        "audio_baseline": {
+          "ambience": "Clear, standard, and neutral male or female voice saying: \"Good evening, ladies and gentlemen, and welcome to the evening news.\"",
+          "dialogue": {
+            "language": "English",
+            "speaker_tags": [
+              "Speaker"
+            ]
+          }
+        },
+        "video_metadata": {
+          "duration": 10.0,
+          "aspect_ratio": "16:9"
+        }
+      },
+      "dynamic_layer": {
+        "timeline_segments": [
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:00.0-00:05.0",
+              "segment_description": "A news anchor sitting at a desk in a studio, facing the camera, delivering the evening news."
+            },
+            "audio": {
+              "dialogue_lines": [
+                {
+                  "speaker": "Speaker",
+                  "text": "Good evening, ladies and gentlemen, and welcome to the evening news.",
+                  "timestamp": "00:00.5-00:04.8"
+                }
+              ]
+            }
+          },
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:05.0-00:10.0",
+              "segment_description": "Continuous progression of the scene: A news anchor sitting at a desk in a studio, facing the camera, delivering the evening news."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          }
+        ]
+      },
+      "reference_layer": []
+    }
+  },
+  {
+    "sample_id": "eval_075",
+    "index": 75,
+    "category": "vabench_acoustics_music",
+    "seed": 1075,
+    "source_benchmark": "VABench",
+    "source_repo": "tanABCC/VABench",
+    "source_file": "json_files/json_text/easy_Physical_Interaction_and_Acoustic_Phenomena.json",
+    "source_index": 0,
+    "primary_dimension": "easy_Physical_Interaction_and_Acoustic_Phenomena",
+    "dimensions": [
+      "easy_Physical_Interaction_and_Acoustic_Phenomena"
+    ],
+    "raw_prompt_en": "A glass marble falls onto a tile floor, bounces three times, and then rolls to a stop.",
+    "augmented_prompt_en": "A glass marble falls onto a tile floor, bounces three times, and then rolls to a stop.",
+    "raw_prompt_vision": "A glass marble falling onto a tile floor, bouncing three times, and rolling to a stop.",
+    "raw_prompt_audio": "A glass marble hitting a hard tile floor with three distinct bounces followed by a soft rolling sound that fades to silence.",
+    "prompt_json": {
+      "global_layer": {
+        "context": "VABench (easy_Physical_Interaction_and_Acoustic_Phenomena)",
+        "description": "A glass marble falls onto a tile floor, bounces three times, and then rolls to a stop.",
+        "aesthetics": {
+          "style": "naturalistic high-definition cinematic cinematography",
+          "mood_atmosphere": "faithful to scene description"
+        },
+        "audio_baseline": {
+          "ambience": "A glass marble hitting a hard tile floor with three distinct bounces followed by a soft rolling sound that fades to silence.",
+          "dialogue": {
+            "language": "",
+            "speaker_tags": []
+          }
+        },
+        "video_metadata": {
+          "duration": 10.0,
+          "aspect_ratio": "16:9"
+        }
+      },
+      "dynamic_layer": {
+        "timeline_segments": [
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:00.0-00:05.0",
+              "segment_description": "A glass marble falling onto a tile floor, bouncing three times, and rolling to a stop."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          },
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:05.0-00:10.0",
+              "segment_description": "Continuous progression of the scene: A glass marble falling onto a tile floor, bouncing three times, and rolling to a stop."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          }
+        ]
+      },
+      "reference_layer": []
+    }
+  }
+]

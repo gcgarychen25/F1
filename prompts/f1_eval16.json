@@ -1,0 +1,1032 @@
+[
+  {
+    "sample_id": "eval_000",
+    "index": 0,
+    "category": "vbench_16dim",
+    "seed": 1000,
+    "source_benchmark": "VBench",
+    "source_repo": "Vchitect/VBench",
+    "source_file": "vbench/VBench_full_info.json",
+    "source_index": 280,
+    "primary_dimension": "subject_consistency",
+    "dimensions": [
+      "subject_consistency",
+      "dynamic_degree",
+      "motion_smoothness"
+    ],
+    "raw_prompt_en": "an airplane accelerating to gain speed",
+    "augmented_prompt_en": "A sleek, modern airplane, painted in a striking blue and white livery, sits on a sunlit runway, engines roaring to life. The camera captures a close-up of the powerful jet engines as they begin to spool up, emitting a deep, resonant hum. The scene shifts to a side view, showing the aircraft's wheels starting to roll, kicking up small puffs of dust from the tarmac. As the plane gains speed, the background blurs, emphasizing its rapid acceleration. The nose of the aircraft begins to lift slightly, hinting at the imminent takeoff, with the sun glinting off its polished fuselage, creating a sense of anticipation and excitement.",
+    "raw_prompt_vision": "A sleek, modern airplane, painted in a striking blue and white livery, sits on a sunlit runway, engines roaring to life. The camera captures a close-up of the powerful jet engines as they begin to spool up, emitting a deep, resonant hum. The scene shifts to a side view, showing the aircraft's wheels starting to roll, kicking up small puffs of dust from the tarmac. As the plane gains speed, the background blurs, emphasizing its rapid acceleration. The nose of the aircraft begins to lift slightly, hinting at the imminent takeoff, with the sun glinting off its polished fuselage, creating a sense of anticipation and excitement.",
+    "raw_prompt_audio": "Natural realistic environmental ambient sound matching: an airplane accelerating to gain speed",
+    "prompt_json": {
+      "global_layer": {
+        "context": "VBench (subject_consistency)",
+        "description": "A sleek, modern airplane, painted in a striking blue and white livery, sits on a sunlit runway, engines roaring to life. The camera captures a close-up of the powerful jet engines as they begin to spool up, emitting a deep, resonant hum. The scene shifts to a side view, showing the aircraft's wheels starting to roll, kicking up small puffs of dust from the tarmac. As the plane gains speed, the background blurs, emphasizing its rapid acceleration. The nose of the aircraft begins to lift slightly, hinting at the imminent takeoff, with the sun glinting off its polished fuselage, creating a sense of anticipation and excitement.",
+        "aesthetics": {
+          "style": "naturalistic high-definition cinematic cinematography",
+          "mood_atmosphere": "faithful to scene description"
+        },
+        "audio_baseline": {
+          "ambience": "Natural realistic environmental ambient sound matching the scene: an airplane accelerating to gain speed",
+          "dialogue": {
+            "language": "",
+            "speaker_tags": []
+          }
+        },
+        "video_metadata": {
+          "duration": 10.0,
+          "aspect_ratio": "16:9"
+        }
+      },
+      "dynamic_layer": {
+        "timeline_segments": [
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:00.0-00:05.0",
+              "segment_description": "A sleek, modern airplane, painted in a striking blue and white livery, sits on a sunlit runway, engines roaring to life. The camera captures a close-up of the powerful jet engines as they begin to spool up, emitting a deep, resonant hum."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          },
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:05.0-00:10.0",
+              "segment_description": "The scene shifts to a side view, showing the aircraft's wheels starting to roll, kicking up small puffs of dust from the tarmac. As the plane gains speed, the background blurs, emphasizing its rapid acceleration. The nose of the aircraft begins to lift slightly, hinting at the imminent takeoff, with the sun glinting off its polished fuselage, creating a sense of anticipation and excitement."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          }
+        ]
+      },
+      "reference_layer": []
+    }
+  },
+  {
+    "sample_id": "eval_001",
+    "index": 1,
+    "category": "vbench_16dim",
+    "seed": 1001,
+    "source_benchmark": "VBench",
+    "source_repo": "Vchitect/VBench",
+    "source_file": "vbench/VBench_full_info.json",
+    "source_index": 304,
+    "primary_dimension": "subject_consistency",
+    "dimensions": [
+      "subject_consistency",
+      "dynamic_degree",
+      "motion_smoothness"
+    ],
+    "raw_prompt_en": "a dog drinking water",
+    "augmented_prompt_en": "A golden retriever with a shiny coat stands by a serene, crystal-clear stream in a lush forest, its tongue lapping up the refreshing water. The sunlight filters through the dense canopy, casting dappled light on the dog's fur, highlighting its playful yet focused expression. The gentle sound of the flowing stream and the rustling leaves create a peaceful ambiance. As the dog drinks, droplets of water glisten on its whiskers, and its tail wags contentedly, reflecting the pure joy of nature's simple pleasures. The scene captures a moment of tranquility and connection with the natural world.",
+    "raw_prompt_vision": "A golden retriever with a shiny coat stands by a serene, crystal-clear stream in a lush forest, its tongue lapping up the refreshing water. The sunlight filters through the dense canopy, casting dappled light on the dog's fur, highlighting its playful yet focused expression. The gentle sound of the flowing stream and the rustling leaves create a peaceful ambiance. As the dog drinks, droplets of water glisten on its whiskers, and its tail wags contentedly, reflecting the pure joy of nature's simple pleasures. The scene captures a moment of tranquility and connection with the natural world.",
+    "raw_prompt_audio": "Natural realistic environmental ambient sound matching: a dog drinking water",
+    "prompt_json": {
+      "global_layer": {
+        "context": "VBench (subject_consistency)",
+        "description": "A golden retriever with a shiny coat stands by a serene, crystal-clear stream in a lush forest, its tongue lapping up the refreshing water. The sunlight filters through the dense canopy, casting dappled light on the dog's fur, highlighting its playful yet focused expression. The gentle sound of the flowing stream and the rustling leaves create a peaceful ambiance. As the dog drinks, droplets of water glisten on its whiskers, and its tail wags contentedly, reflecting the pure joy of nature's simple pleasures. The scene captures a moment of tranquility and connection with the natural world.",
+        "aesthetics": {
+          "style": "naturalistic high-definition cinematic cinematography",
+          "mood_atmosphere": "faithful to scene description"
+        },
+        "audio_baseline": {
+          "ambience": "Natural realistic environmental ambient sound matching the scene: a dog drinking water",
+          "dialogue": {
+            "language": "",
+            "speaker_tags": []
+          }
+        },
+        "video_metadata": {
+          "duration": 10.0,
+          "aspect_ratio": "16:9"
+        }
+      },
+      "dynamic_layer": {
+        "timeline_segments": [
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:00.0-00:05.0",
+              "segment_description": "A golden retriever with a shiny coat stands by a serene, crystal-clear stream in a lush forest, its tongue lapping up the refreshing water. The sunlight filters through the dense canopy, casting dappled light on the dog's fur, highlighting its playful yet focused expression."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          },
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:05.0-00:10.0",
+              "segment_description": "The gentle sound of the flowing stream and the rustling leaves create a peaceful ambiance. As the dog drinks, droplets of water glisten on its whiskers, and its tail wags contentedly, reflecting the pure joy of nature's simple pleasures. The scene captures a moment of tranquility and connection with the natural world."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          }
+        ]
+      },
+      "reference_layer": []
+    }
+  },
+  {
+    "sample_id": "eval_002",
+    "index": 2,
+    "category": "vbench_16dim",
+    "seed": 1002,
+    "source_benchmark": "VBench",
+    "source_repo": "Vchitect/VBench",
+    "source_file": "vbench/VBench_full_info.json",
+    "source_index": 803,
+    "primary_dimension": "background_consistency",
+    "dimensions": [
+      "scene",
+      "background_consistency"
+    ],
+    "raw_prompt_en": "desert",
+    "augmented_prompt_en": "A vast, golden desert stretches endlessly under a brilliant blue sky, with rolling dunes casting long shadows in the early morning light. The scene transitions to a close-up of the fine, rippled sand, each grain glistening under the sun's intense rays. A solitary cactus stands resiliently, its green contrasting sharply with the arid landscape. As the sun sets, the sky transforms into a canvas of vibrant oranges and purples, casting a warm glow over the desert. Finally, the night falls, revealing a breathtaking canopy of stars, with the Milky Way arching gracefully over the tranquil, silent expanse.",
+    "raw_prompt_vision": "A vast, golden desert stretches endlessly under a brilliant blue sky, with rolling dunes casting long shadows in the early morning light. The scene transitions to a close-up of the fine, rippled sand, each grain glistening under the sun's intense rays. A solitary cactus stands resiliently, its green contrasting sharply with the arid landscape. As the sun sets, the sky transforms into a canvas of vibrant oranges and purples, casting a warm glow over the desert. Finally, the night falls, revealing a breathtaking canopy of stars, with the Milky Way arching gracefully over the tranquil, silent expanse.",
+    "raw_prompt_audio": "Natural realistic environmental ambient sound matching: desert",
+    "prompt_json": {
+      "global_layer": {
+        "context": "VBench (background_consistency)",
+        "description": "A vast, golden desert stretches endlessly under a brilliant blue sky, with rolling dunes casting long shadows in the early morning light. The scene transitions to a close-up of the fine, rippled sand, each grain glistening under the sun's intense rays. A solitary cactus stands resiliently, its green contrasting sharply with the arid landscape. As the sun sets, the sky transforms into a canvas of vibrant oranges and purples, casting a warm glow over the desert. Finally, the night falls, revealing a breathtaking canopy of stars, with the Milky Way arching gracefully over the tranquil, silent expanse.",
+        "aesthetics": {
+          "style": "naturalistic high-definition cinematic cinematography",
+          "mood_atmosphere": "faithful to scene description"
+        },
+        "audio_baseline": {
+          "ambience": "Natural realistic environmental ambient sound matching the scene: desert",
+          "dialogue": {
+            "language": "",
+            "speaker_tags": []
+          }
+        },
+        "video_metadata": {
+          "duration": 10.0,
+          "aspect_ratio": "16:9"
+        }
+      },
+      "dynamic_layer": {
+        "timeline_segments": [
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:00.0-00:05.0",
+              "segment_description": "A vast, golden desert stretches endlessly under a brilliant blue sky, with rolling dunes casting long shadows in the early morning light. The scene transitions to a close-up of the fine, rippled sand, each grain glistening under the sun's intense rays."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          },
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:05.0-00:10.0",
+              "segment_description": "A solitary cactus stands resiliently, its green contrasting sharply with the arid landscape. As the sun sets, the sky transforms into a canvas of vibrant oranges and purples, casting a warm glow over the desert. Finally, the night falls, revealing a breathtaking canopy of stars, with the Milky Way arching gracefully over the tranquil, silent expanse."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          }
+        ]
+      },
+      "reference_layer": []
+    }
+  },
+  {
+    "sample_id": "eval_003",
+    "index": 3,
+    "category": "vbench_16dim",
+    "seed": 1003,
+    "source_benchmark": "VBench",
+    "source_repo": "Vchitect/VBench",
+    "source_file": "vbench/VBench_full_info.json",
+    "source_index": 831,
+    "primary_dimension": "background_consistency",
+    "dimensions": [
+      "scene",
+      "background_consistency"
+    ],
+    "raw_prompt_en": "indoor museum",
+    "augmented_prompt_en": "A grand indoor museum hall, illuminated by soft, ambient lighting, showcases an array of ancient artifacts and sculptures. The marble floors gleam under the warm lights, reflecting the intricate details of the exhibits. Visitors, dressed in casual attire, wander through the spacious hall, pausing to admire the historical treasures encased in glass displays. The walls are adorned with large, framed paintings, each telling a story of a bygone era. In the center of the hall, a majestic statue stands tall, capturing the essence of classical art. The atmosphere is serene, with a gentle hum of whispered conversations and the occasional click of a camera, as patrons immerse themselves in the rich tapestry of history and culture.",
+    "raw_prompt_vision": "A grand indoor museum hall, illuminated by soft, ambient lighting, showcases an array of ancient artifacts and sculptures. The marble floors gleam under the warm lights, reflecting the intricate details of the exhibits. Visitors, dressed in casual attire, wander through the spacious hall, pausing to admire the historical treasures encased in glass displays. The walls are adorned with large, framed paintings, each telling a story of a bygone era. In the center of the hall, a majestic statue stands tall, capturing the essence of classical art. The atmosphere is serene, with a gentle hum of whispered conversations and the occasional click of a camera, as patrons immerse themselves in the rich tapestry of history and culture.",
+    "raw_prompt_audio": "Natural realistic environmental ambient sound matching: indoor museum",
+    "prompt_json": {
+      "global_layer": {
+        "context": "VBench (background_consistency)",
+        "description": "A grand indoor museum hall, illuminated by soft, ambient lighting, showcases an array of ancient artifacts and sculptures. The marble floors gleam under the warm lights, reflecting the intricate details of the exhibits. Visitors, dressed in casual attire, wander through the spacious hall, pausing to admire the historical treasures encased in glass displays. The walls are adorned with large, framed paintings, each telling a story of a bygone era. In the center of the hall, a majestic statue stands tall, capturing the essence of classical art. The atmosphere is serene, with a gentle hum of whispered conversations and the occasional click of a camera, as patrons immerse themselves in the rich tapestry of history and culture.",
+        "aesthetics": {
+          "style": "naturalistic high-definition cinematic cinematography",
+          "mood_atmosphere": "faithful to scene description"
+        },
+        "audio_baseline": {
+          "ambience": "Natural realistic environmental ambient sound matching the scene: indoor museum",
+          "dialogue": {
+            "language": "",
+            "speaker_tags": []
+          }
+        },
+        "video_metadata": {
+          "duration": 10.0,
+          "aspect_ratio": "16:9"
+        }
+      },
+      "dynamic_layer": {
+        "timeline_segments": [
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:00.0-00:05.0",
+              "segment_description": "A grand indoor museum hall, illuminated by soft, ambient lighting, showcases an array of ancient artifacts and sculptures. The marble floors gleam under the warm lights, reflecting the intricate details of the exhibits. Visitors, dressed in casual attire, wander through the spacious hall, pausing to admire the historical treasures encased in glass displays."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          },
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:05.0-00:10.0",
+              "segment_description": "The walls are adorned with large, framed paintings, each telling a story of a bygone era. In the center of the hall, a majestic statue stands tall, capturing the essence of classical art. The atmosphere is serene, with a gentle hum of whispered conversations and the occasional click of a camera, as patrons immerse themselves in the rich tapestry of history and culture."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          }
+        ]
+      },
+      "reference_layer": []
+    }
+  },
+  {
+    "sample_id": "eval_025",
+    "index": 25,
+    "category": "vbench2_physics_camera",
+    "seed": 1025,
+    "source_benchmark": "VBench-2.0",
+    "source_repo": "Vchitect/VBench",
+    "source_file": "VBench-2.0/prompts/VBench2_full_text_info.json",
+    "source_index": 218,
+    "primary_dimension": "Camera_Motion",
+    "dimensions": [
+      "Camera_Motion"
+    ],
+    "raw_prompt_en": "Mount Fuji, First-person perspective, oblique shot, airborne dolly movement.",
+    "augmented_prompt_en": "From a first-person perspective, the viewer soars gracefully above the serene landscape, capturing Mount Fuji's majestic peak from an oblique angle. The camera glides smoothly, revealing the snow-capped summit bathed in the soft glow of dawn, with wisps of clouds gently caressing its slopes. As the dolly movement continues, the lush greenery of the surrounding forests comes into view, contrasting beautifully with the mountain's pristine white. The scene transitions to reveal the tranquil waters of a nearby lake, reflecting Mount Fuji's grandeur, while the horizon stretches endlessly, offering a breathtaking panorama of nature's splendor.",
+    "raw_prompt_vision": "From a first-person perspective, the viewer soars gracefully above the serene landscape, capturing Mount Fuji's majestic peak from an oblique angle. The camera glides smoothly, revealing the snow-capped summit bathed in the soft glow of dawn, with wisps of clouds gently caressing its slopes. As the dolly movement continues, the lush greenery of the surrounding forests comes into view, contrasting beautifully with the mountain's pristine white. The scene transitions to reveal the tranquil waters of a nearby lake, reflecting Mount Fuji's grandeur, while the horizon stretches endlessly, offering a breathtaking panorama of nature's splendor.",
+    "raw_prompt_audio": "Physically accurate ambient and contact foley sound matching: Mount Fuji, First-person perspective, oblique shot, airborne dolly movement.",
+    "prompt_json": {
+      "global_layer": {
+        "context": "VBench-2.0 (Camera_Motion)",
+        "description": "From a first-person perspective, the viewer soars gracefully above the serene landscape, capturing Mount Fuji's majestic peak from an oblique angle. The camera glides smoothly, revealing the snow-capped summit bathed in the soft glow of dawn, with wisps of clouds gently caressing its slopes. As the dolly movement continues, the lush greenery of the surrounding forests comes into view, contrasting beautifully with the mountain's pristine white. The scene transitions to reveal the tranquil waters of a nearby lake, reflecting Mount Fuji's grandeur, while the horizon stretches endlessly, offering a breathtaking panorama of nature's splendor.",
+        "aesthetics": {
+          "style": "naturalistic high-definition cinematic cinematography",
+          "mood_atmosphere": "faithful to scene description"
+        },
+        "audio_baseline": {
+          "ambience": "Physically accurate environmental sound and foley matching: Mount Fuji, First-person perspective, oblique shot, airborne dolly movement.",
+          "dialogue": {
+            "language": "",
+            "speaker_tags": []
+          }
+        },
+        "video_metadata": {
+          "duration": 10.0,
+          "aspect_ratio": "16:9"
+        }
+      },
+      "dynamic_layer": {
+        "timeline_segments": [
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:00.0-00:05.0",
+              "segment_description": "From a first-person perspective, the viewer soars gracefully above the serene landscape, capturing Mount Fuji's majestic peak from an oblique angle. The camera glides smoothly, revealing the snow-capped summit bathed in the soft glow of dawn, with wisps of clouds gently caressing its slopes."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          },
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:05.0-00:10.0",
+              "segment_description": "As the dolly movement continues, the lush greenery of the surrounding forests comes into view, contrasting beautifully with the mountain's pristine white. The scene transitions to reveal the tranquil waters of a nearby lake, reflecting Mount Fuji's grandeur, while the horizon stretches endlessly, offering a breathtaking panorama of nature's splendor."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          }
+        ]
+      },
+      "reference_layer": []
+    }
+  },
+  {
+    "sample_id": "eval_026",
+    "index": 26,
+    "category": "vbench2_physics_camera",
+    "seed": 1026,
+    "source_benchmark": "VBench-2.0",
+    "source_repo": "Vchitect/VBench",
+    "source_file": "VBench-2.0/prompts/VBench2_full_text_info.json",
+    "source_index": 245,
+    "primary_dimension": "Camera_Motion",
+    "dimensions": [
+      "Camera_Motion"
+    ],
+    "raw_prompt_en": "Alhambra, First-person perspective, oblique shot, airborne dolly movement.",
+    "augmented_prompt_en": "From a first-person perspective, the camera glides gracefully over the Alhambra, capturing the intricate details of its ancient architecture. The oblique angle reveals the stunning contrast between the ornate, geometric patterns of the palace walls and the lush greenery of the surrounding gardens. As the camera moves in an airborne dolly motion, it sweeps over the iconic red-tiled roofs, offering a breathtaking view of the sprawling complex. The golden light of the setting sun bathes the scene in a warm glow, highlighting the rich textures and colors of the historic fortress, while the distant Sierra Nevada mountains provide a majestic backdrop.",
+    "raw_prompt_vision": "From a first-person perspective, the camera glides gracefully over the Alhambra, capturing the intricate details of its ancient architecture. The oblique angle reveals the stunning contrast between the ornate, geometric patterns of the palace walls and the lush greenery of the surrounding gardens. As the camera moves in an airborne dolly motion, it sweeps over the iconic red-tiled roofs, offering a breathtaking view of the sprawling complex. The golden light of the setting sun bathes the scene in a warm glow, highlighting the rich textures and colors of the historic fortress, while the distant Sierra Nevada mountains provide a majestic backdrop.",
+    "raw_prompt_audio": "Physically accurate ambient and contact foley sound matching: Alhambra, First-person perspective, oblique shot, airborne dolly movement.",
+    "prompt_json": {
+      "global_layer": {
+        "context": "VBench-2.0 (Camera_Motion)",
+        "description": "From a first-person perspective, the camera glides gracefully over the Alhambra, capturing the intricate details of its ancient architecture. The oblique angle reveals the stunning contrast between the ornate, geometric patterns of the palace walls and the lush greenery of the surrounding gardens. As the camera moves in an airborne dolly motion, it sweeps over the iconic red-tiled roofs, offering a breathtaking view of the sprawling complex. The golden light of the setting sun bathes the scene in a warm glow, highlighting the rich textures and colors of the historic fortress, while the distant Sierra Nevada mountains provide a majestic backdrop.",
+        "aesthetics": {
+          "style": "naturalistic high-definition cinematic cinematography",
+          "mood_atmosphere": "faithful to scene description"
+        },
+        "audio_baseline": {
+          "ambience": "Physically accurate environmental sound and foley matching: Alhambra, First-person perspective, oblique shot, airborne dolly movement.",
+          "dialogue": {
+            "language": "",
+            "speaker_tags": []
+          }
+        },
+        "video_metadata": {
+          "duration": 10.0,
+          "aspect_ratio": "16:9"
+        }
+      },
+      "dynamic_layer": {
+        "timeline_segments": [
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:00.0-00:05.0",
+              "segment_description": "From a first-person perspective, the camera glides gracefully over the Alhambra, capturing the intricate details of its ancient architecture. The oblique angle reveals the stunning contrast between the ornate, geometric patterns of the palace walls and the lush greenery of the surrounding gardens."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          },
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:05.0-00:10.0",
+              "segment_description": "As the camera moves in an airborne dolly motion, it sweeps over the iconic red-tiled roofs, offering a breathtaking view of the sprawling complex. The golden light of the setting sun bathes the scene in a warm glow, highlighting the rich textures and colors of the historic fortress, while the distant Sierra Nevada mountains provide a majestic backdrop."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          }
+        ]
+      },
+      "reference_layer": []
+    }
+  },
+  {
+    "sample_id": "eval_027",
+    "index": 27,
+    "category": "vbench2_physics_camera",
+    "seed": 1027,
+    "source_benchmark": "VBench-2.0",
+    "source_repo": "Vchitect/VBench",
+    "source_file": "VBench-2.0/prompts/VBench2_full_text_info.json",
+    "source_index": 272,
+    "primary_dimension": "Camera_Motion",
+    "dimensions": [
+      "Camera_Motion"
+    ],
+    "raw_prompt_en": "Machu Picchu, First-person perspective, oblique shot, airborne dolly movement.",
+    "augmented_prompt_en": "Soaring above the ancient ruins of Machu Picchu, the camera captures a breathtaking first-person perspective, gliding effortlessly over the verdant terraces and stone structures. The oblique angle reveals the intricate layout of the Incan citadel, nestled amidst the lush, mist-covered Andes mountains. As the airborne dolly movement progresses, the sun casts a golden hue over the landscape, highlighting the contrast between the rugged peaks and the serene, historical site. The viewer feels as if they are flying, experiencing the majesty and mystery of this iconic location from a unique, elevated vantage point.",
+    "raw_prompt_vision": "Soaring above the ancient ruins of Machu Picchu, the camera captures a breathtaking first-person perspective, gliding effortlessly over the verdant terraces and stone structures. The oblique angle reveals the intricate layout of the Incan citadel, nestled amidst the lush, mist-covered Andes mountains. As the airborne dolly movement progresses, the sun casts a golden hue over the landscape, highlighting the contrast between the rugged peaks and the serene, historical site. The viewer feels as if they are flying, experiencing the majesty and mystery of this iconic location from a unique, elevated vantage point.",
+    "raw_prompt_audio": "Physically accurate ambient and contact foley sound matching: Machu Picchu, First-person perspective, oblique shot, airborne dolly movement.",
+    "prompt_json": {
+      "global_layer": {
+        "context": "VBench-2.0 (Camera_Motion)",
+        "description": "Soaring above the ancient ruins of Machu Picchu, the camera captures a breathtaking first-person perspective, gliding effortlessly over the verdant terraces and stone structures. The oblique angle reveals the intricate layout of the Incan citadel, nestled amidst the lush, mist-covered Andes mountains. As the airborne dolly movement progresses, the sun casts a golden hue over the landscape, highlighting the contrast between the rugged peaks and the serene, historical site. The viewer feels as if they are flying, experiencing the majesty and mystery of this iconic location from a unique, elevated vantage point.",
+        "aesthetics": {
+          "style": "naturalistic high-definition cinematic cinematography",
+          "mood_atmosphere": "faithful to scene description"
+        },
+        "audio_baseline": {
+          "ambience": "Physically accurate environmental sound and foley matching: Machu Picchu, First-person perspective, oblique shot, airborne dolly movement.",
+          "dialogue": {
+            "language": "",
+            "speaker_tags": []
+          }
+        },
+        "video_metadata": {
+          "duration": 10.0,
+          "aspect_ratio": "16:9"
+        }
+      },
+      "dynamic_layer": {
+        "timeline_segments": [
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:00.0-00:05.0",
+              "segment_description": "Soaring above the ancient ruins of Machu Picchu, the camera captures a breathtaking first-person perspective, gliding effortlessly over the verdant terraces and stone structures. The oblique angle reveals the intricate layout of the Incan citadel, nestled amidst the lush, mist-covered Andes mountains."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          },
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:05.0-00:10.0",
+              "segment_description": "As the airborne dolly movement progresses, the sun casts a golden hue over the landscape, highlighting the contrast between the rugged peaks and the serene, historical site. The viewer feels as if they are flying, experiencing the majesty and mystery of this iconic location from a unique, elevated vantage point."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          }
+        ]
+      },
+      "reference_layer": []
+    }
+  },
+  {
+    "sample_id": "eval_028",
+    "index": 28,
+    "category": "vbench2_physics_camera",
+    "seed": 1028,
+    "source_benchmark": "VBench-2.0",
+    "source_repo": "Vchitect/VBench",
+    "source_file": "VBench-2.0/prompts/VBench2_full_text_info.json",
+    "source_index": 872,
+    "primary_dimension": "Mechanics",
+    "dimensions": [
+      "Mechanics"
+    ],
+    "raw_prompt_en": "A fishing net is gently placed on the surface of a pond filled with water.",
+    "augmented_prompt_en": "A delicate fishing net, woven with intricate patterns, is carefully lowered onto the tranquil surface of a serene pond, its mesh glistening under the soft morning light. The water, a mirror of the sky, reflects the gentle hues of dawn, creating a harmonious blend of colors. As the net touches the surface, ripples cascade outward, disturbing the otherwise still water, while nearby lily pads float gracefully, their green leaves contrasting with the shimmering reflections. The scene captures a moment of peaceful interaction between human craft and nature, as the net settles, embraced by the pond's calm embrace.",
+    "raw_prompt_vision": "A delicate fishing net, woven with intricate patterns, is carefully lowered onto the tranquil surface of a serene pond, its mesh glistening under the soft morning light. The water, a mirror of the sky, reflects the gentle hues of dawn, creating a harmonious blend of colors. As the net touches the surface, ripples cascade outward, disturbing the otherwise still water, while nearby lily pads float gracefully, their green leaves contrasting with the shimmering reflections. The scene captures a moment of peaceful interaction between human craft and nature, as the net settles, embraced by the pond's calm embrace.",
+    "raw_prompt_audio": "Physically accurate ambient and contact foley sound matching: A fishing net is gently placed on the surface of a pond filled with water.",
+    "prompt_json": {
+      "global_layer": {
+        "context": "VBench-2.0 (Mechanics)",
+        "description": "A delicate fishing net, woven with intricate patterns, is carefully lowered onto the tranquil surface of a serene pond, its mesh glistening under the soft morning light. The water, a mirror of the sky, reflects the gentle hues of dawn, creating a harmonious blend of colors. As the net touches the surface, ripples cascade outward, disturbing the otherwise still water, while nearby lily pads float gracefully, their green leaves contrasting with the shimmering reflections. The scene captures a moment of peaceful interaction between human craft and nature, as the net settles, embraced by the pond's calm embrace.",
+        "aesthetics": {
+          "style": "naturalistic high-definition cinematic cinematography",
+          "mood_atmosphere": "faithful to scene description"
+        },
+        "audio_baseline": {
+          "ambience": "Physically accurate environmental sound and foley matching: A fishing net is gently placed on the surface of a pond filled with water.",
+          "dialogue": {
+            "language": "",
+            "speaker_tags": []
+          }
+        },
+        "video_metadata": {
+          "duration": 10.0,
+          "aspect_ratio": "16:9"
+        }
+      },
+      "dynamic_layer": {
+        "timeline_segments": [
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:00.0-00:05.0",
+              "segment_description": "A delicate fishing net, woven with intricate patterns, is carefully lowered onto the tranquil surface of a serene pond, its mesh glistening under the soft morning light. The water, a mirror of the sky, reflects the gentle hues of dawn, creating a harmonious blend of colors."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          },
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:05.0-00:10.0",
+              "segment_description": "As the net touches the surface, ripples cascade outward, disturbing the otherwise still water, while nearby lily pads float gracefully, their green leaves contrasting with the shimmering reflections. The scene captures a moment of peaceful interaction between human craft and nature, as the net settles, embraced by the pond's calm embrace."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          }
+        ]
+      },
+      "reference_layer": []
+    }
+  },
+  {
+    "sample_id": "eval_050",
+    "index": 50,
+    "category": "vabench_speech_eventsync",
+    "seed": 1050,
+    "source_benchmark": "VABench",
+    "source_repo": "tanABCC/VABench",
+    "source_file": "json_files/json_text/easy_human_language.json",
+    "source_index": 0,
+    "primary_dimension": "easy_human_language",
+    "dimensions": [
+      "easy_human_language"
+    ],
+    "raw_prompt_en": "A news anchor delivers the evening news in a clear, standard, and neutral tone, saying: \"Good evening, ladies and gentlemen, and welcome to the evening news.\"",
+    "augmented_prompt_en": "A news anchor delivers the evening news in a clear, standard, and neutral tone, saying: \"Good evening, ladies and gentlemen, and welcome to the evening news.\"",
+    "raw_prompt_vision": "A news anchor sitting at a desk in a studio, facing the camera, delivering the evening news.",
+    "raw_prompt_audio": "Clear, standard, and neutral male or female voice saying: \"Good evening, ladies and gentlemen, and welcome to the evening news.\"",
+    "prompt_json": {
+      "global_layer": {
+        "context": "VABench (easy_human_language)",
+        "description": "A news anchor delivers the evening news in a clear, standard, and neutral tone, saying: \"Good evening, ladies and gentlemen, and welcome to the evening news.\"",
+        "aesthetics": {
+          "style": "naturalistic high-definition cinematic cinematography",
+          "mood_atmosphere": "faithful to scene description"
+        },
+        "audio_baseline": {
+          "ambience": "Clear, standard, and neutral male or female voice saying: \"Good evening, ladies and gentlemen, and welcome to the evening news.\"",
+          "dialogue": {
+            "language": "English",
+            "speaker_tags": [
+              "Speaker"
+            ]
+          }
+        },
+        "video_metadata": {
+          "duration": 10.0,
+          "aspect_ratio": "16:9"
+        }
+      },
+      "dynamic_layer": {
+        "timeline_segments": [
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:00.0-00:05.0",
+              "segment_description": "A news anchor sitting at a desk in a studio, facing the camera, delivering the evening news."
+            },
+            "audio": {
+              "dialogue_lines": [
+                {
+                  "speaker": "Speaker",
+                  "text": "Good evening, ladies and gentlemen, and welcome to the evening news.",
+                  "timestamp": "00:00.5-00:04.8"
+                }
+              ]
+            }
+          },
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:05.0-00:10.0",
+              "segment_description": "Continuous progression of the scene: A news anchor sitting at a desk in a studio, facing the camera, delivering the evening news."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          }
+        ]
+      },
+      "reference_layer": []
+    }
+  },
+  {
+    "sample_id": "eval_051",
+    "index": 51,
+    "category": "vabench_speech_eventsync",
+    "seed": 1051,
+    "source_benchmark": "VABench",
+    "source_repo": "tanABCC/VABench",
+    "source_file": "json_files/json_text/easy_human_language.json",
+    "source_index": 6,
+    "primary_dimension": "easy_human_language",
+    "dimensions": [
+      "easy_human_language"
+    ],
+    "raw_prompt_en": "The witness answered the lawyer's questions solemnly and slowly in court, carefully articulating each word: \"Yes, I am certain that I saw it.\"",
+    "augmented_prompt_en": "The witness answered the lawyer's questions solemnly and slowly in court, carefully articulating each word: \"Yes, I am certain that I saw it.\"",
+    "raw_prompt_vision": "A witness in a courtroom answering a lawyer's questions with a serious expression, speaking slowly and clearly.",
+    "raw_prompt_audio": "Solemn, slow, and clear spoken words: 'Yes, I am certain that I saw it.'",
+    "prompt_json": {
+      "global_layer": {
+        "context": "VABench (easy_human_language)",
+        "description": "The witness answered the lawyer's questions solemnly and slowly in court, carefully articulating each word: \"Yes, I am certain that I saw it.\"",
+        "aesthetics": {
+          "style": "naturalistic high-definition cinematic cinematography",
+          "mood_atmosphere": "faithful to scene description"
+        },
+        "audio_baseline": {
+          "ambience": "Solemn, slow, and clear spoken words: 'Yes, I am certain that I saw it.'",
+          "dialogue": {
+            "language": "English",
+            "speaker_tags": [
+              "Speaker"
+            ]
+          }
+        },
+        "video_metadata": {
+          "duration": 10.0,
+          "aspect_ratio": "16:9"
+        }
+      },
+      "dynamic_layer": {
+        "timeline_segments": [
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:00.0-00:05.0",
+              "segment_description": "A witness in a courtroom answering a lawyer's questions with a serious expression, speaking slowly and clearly."
+            },
+            "audio": {
+              "dialogue_lines": [
+                {
+                  "speaker": "Speaker",
+                  "text": "Yes, I am certain that I saw it.",
+                  "timestamp": "00:00.5-00:04.8"
+                }
+              ]
+            }
+          },
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:05.0-00:10.0",
+              "segment_description": "Continuous progression of the scene: A witness in a courtroom answering a lawyer's questions with a serious expression, speaking slowly and clearly."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          }
+        ]
+      },
+      "reference_layer": []
+    }
+  },
+  {
+    "sample_id": "eval_052",
+    "index": 52,
+    "category": "vabench_speech_eventsync",
+    "seed": 1052,
+    "source_benchmark": "VABench",
+    "source_repo": "tanABCC/VABench",
+    "source_file": "json_files/json_text/easy_human_language.json",
+    "source_index": 12,
+    "primary_dimension": "easy_human_language",
+    "dimensions": [
+      "easy_human_language"
+    ],
+    "raw_prompt_en": "The airport announcer broadcast in a standard, slightly echoing voice: \"Passengers taking flight CA1987 to Beijing, please note that boarding for your flight has now begun.\"",
+    "augmented_prompt_en": "The airport announcer broadcast in a standard, slightly echoing voice: \"Passengers taking flight CA1987 to Beijing, please note that boarding for your flight has now begun.\"",
+    "raw_prompt_vision": "An airport terminal with passengers and an announcer broadcasting a message.",
+    "raw_prompt_audio": "Standard, slightly echoing airport announcement voice saying: 'Passengers taking flight CA1987 to Beijing, please note that boarding for your flight has now begun.'",
+    "prompt_json": {
+      "global_layer": {
+        "context": "VABench (easy_human_language)",
+        "description": "The airport announcer broadcast in a standard, slightly echoing voice: \"Passengers taking flight CA1987 to Beijing, please note that boarding for your flight has now begun.\"",
+        "aesthetics": {
+          "style": "naturalistic high-definition cinematic cinematography",
+          "mood_atmosphere": "faithful to scene description"
+        },
+        "audio_baseline": {
+          "ambience": "Standard, slightly echoing airport announcement voice saying: 'Passengers taking flight CA1987 to Beijing, please note that boarding for your flight has now begun.'",
+          "dialogue": {
+            "language": "English",
+            "speaker_tags": [
+              "Speaker"
+            ]
+          }
+        },
+        "video_metadata": {
+          "duration": 10.0,
+          "aspect_ratio": "16:9"
+        }
+      },
+      "dynamic_layer": {
+        "timeline_segments": [
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:00.0-00:05.0",
+              "segment_description": "An airport terminal with passengers and an announcer broadcasting a message."
+            },
+            "audio": {
+              "dialogue_lines": [
+                {
+                  "speaker": "Speaker",
+                  "text": "Passengers taking flight CA1987 to Beijing, please note that boarding for your flight has now begun.",
+                  "timestamp": "00:00.5-00:04.8"
+                }
+              ]
+            }
+          },
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:05.0-00:10.0",
+              "segment_description": "Continuous progression of the scene: An airport terminal with passengers and an announcer broadcasting a message."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          }
+        ]
+      },
+      "reference_layer": []
+    }
+  },
+  {
+    "sample_id": "eval_053",
+    "index": 53,
+    "category": "vabench_speech_eventsync",
+    "seed": 1053,
+    "source_benchmark": "VABench",
+    "source_repo": "tanABCC/VABench",
+    "source_file": "json_files/json_text/easy_human_language.json",
+    "source_index": 18,
+    "primary_dimension": "easy_human_language",
+    "dimensions": [
+      "easy_human_language"
+    ],
+    "raw_prompt_en": "A tourist asked a local for directions in Chinese with a slight accent, speaking slowly: \"Excuse me, how can I get to the nearest subway station?\"",
+    "augmented_prompt_en": "A tourist asked a local for directions in Chinese with a slight accent, speaking slowly: \"Excuse me, how can I get to the nearest subway station?\"",
+    "raw_prompt_vision": "A tourist speaking to a local person on a street, asking for directions.",
+    "raw_prompt_audio": "Mandarin speech with a slight foreign accent, slow and clear: 'Excuse me, how can I get to the nearest subway station?'",
+    "prompt_json": {
+      "global_layer": {
+        "context": "VABench (easy_human_language)",
+        "description": "A tourist asked a local for directions in Chinese with a slight accent, speaking slowly: \"Excuse me, how can I get to the nearest subway station?\"",
+        "aesthetics": {
+          "style": "naturalistic high-definition cinematic cinematography",
+          "mood_atmosphere": "faithful to scene description"
+        },
+        "audio_baseline": {
+          "ambience": "Mandarin speech with a slight foreign accent, slow and clear: 'Excuse me, how can I get to the nearest subway station?'",
+          "dialogue": {
+            "language": "English",
+            "speaker_tags": [
+              "Speaker"
+            ]
+          }
+        },
+        "video_metadata": {
+          "duration": 10.0,
+          "aspect_ratio": "16:9"
+        }
+      },
+      "dynamic_layer": {
+        "timeline_segments": [
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:00.0-00:05.0",
+              "segment_description": "A tourist speaking to a local person on a street, asking for directions."
+            },
+            "audio": {
+              "dialogue_lines": [
+                {
+                  "speaker": "Speaker",
+                  "text": "Excuse me, how can I get to the nearest subway station?",
+                  "timestamp": "00:00.5-00:04.8"
+                }
+              ]
+            }
+          },
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:05.0-00:10.0",
+              "segment_description": "Continuous progression of the scene: A tourist speaking to a local person on a street, asking for directions."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          }
+        ]
+      },
+      "reference_layer": []
+    }
+  },
+  {
+    "sample_id": "eval_075",
+    "index": 75,
+    "category": "vabench_acoustics_music",
+    "seed": 1075,
+    "source_benchmark": "VABench",
+    "source_repo": "tanABCC/VABench",
+    "source_file": "json_files/json_text/easy_Physical_Interaction_and_Acoustic_Phenomena.json",
+    "source_index": 0,
+    "primary_dimension": "easy_Physical_Interaction_and_Acoustic_Phenomena",
+    "dimensions": [
+      "easy_Physical_Interaction_and_Acoustic_Phenomena"
+    ],
+    "raw_prompt_en": "A glass marble falls onto a tile floor, bounces three times, and then rolls to a stop.",
+    "augmented_prompt_en": "A glass marble falls onto a tile floor, bounces three times, and then rolls to a stop.",
+    "raw_prompt_vision": "A glass marble falling onto a tile floor, bouncing three times, and rolling to a stop.",
+    "raw_prompt_audio": "A glass marble hitting a hard tile floor with three distinct bounces followed by a soft rolling sound that fades to silence.",
+    "prompt_json": {
+      "global_layer": {
+        "context": "VABench (easy_Physical_Interaction_and_Acoustic_Phenomena)",
+        "description": "A glass marble falls onto a tile floor, bounces three times, and then rolls to a stop.",
+        "aesthetics": {
+          "style": "naturalistic high-definition cinematic cinematography",
+          "mood_atmosphere": "faithful to scene description"
+        },
+        "audio_baseline": {
+          "ambience": "A glass marble hitting a hard tile floor with three distinct bounces followed by a soft rolling sound that fades to silence.",
+          "dialogue": {
+            "language": "",
+            "speaker_tags": []
+          }
+        },
+        "video_metadata": {
+          "duration": 10.0,
+          "aspect_ratio": "16:9"
+        }
+      },
+      "dynamic_layer": {
+        "timeline_segments": [
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:00.0-00:05.0",
+              "segment_description": "A glass marble falling onto a tile floor, bouncing three times, and rolling to a stop."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          },
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:05.0-00:10.0",
+              "segment_description": "Continuous progression of the scene: A glass marble falling onto a tile floor, bouncing three times, and rolling to a stop."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          }
+        ]
+      },
+      "reference_layer": []
+    }
+  },
+  {
+    "sample_id": "eval_076",
+    "index": 76,
+    "category": "vabench_acoustics_music",
+    "seed": 1076,
+    "source_benchmark": "VABench",
+    "source_repo": "tanABCC/VABench",
+    "source_file": "json_files/json_text/easy_Physical_Interaction_and_Acoustic_Phenomena.json",
+    "source_index": 12,
+    "primary_dimension": "easy_Physical_Interaction_and_Acoustic_Phenomena",
+    "dimensions": [
+      "easy_Physical_Interaction_and_Acoustic_Phenomena"
+    ],
+    "raw_prompt_en": "Stir slowly with a spoon in a cup full of hot coffee.",
+    "augmented_prompt_en": "Stir slowly with a spoon in a cup full of hot coffee.",
+    "raw_prompt_vision": "A spoon stirring slowly in a cup filled with hot coffee, steam rising from the surface.",
+    "raw_prompt_audio": "Soft clinking of a spoon against a ceramic cup, gentle stirring sounds.",
+    "prompt_json": {
+      "global_layer": {
+        "context": "VABench (easy_Physical_Interaction_and_Acoustic_Phenomena)",
+        "description": "Stir slowly with a spoon in a cup full of hot coffee.",
+        "aesthetics": {
+          "style": "naturalistic high-definition cinematic cinematography",
+          "mood_atmosphere": "faithful to scene description"
+        },
+        "audio_baseline": {
+          "ambience": "Soft clinking of a spoon against a ceramic cup, gentle stirring sounds.",
+          "dialogue": {
+            "language": "",
+            "speaker_tags": []
+          }
+        },
+        "video_metadata": {
+          "duration": 10.0,
+          "aspect_ratio": "16:9"
+        }
+      },
+      "dynamic_layer": {
+        "timeline_segments": [
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:00.0-00:05.0",
+              "segment_description": "A spoon stirring slowly in a cup filled with hot coffee, steam rising from the surface."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          },
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:05.0-00:10.0",
+              "segment_description": "Continuous progression of the scene: A spoon stirring slowly in a cup filled with hot coffee, steam rising from the surface."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          }
+        ]
+      },
+      "reference_layer": []
+    }
+  },
+  {
+    "sample_id": "eval_077",
+    "index": 77,
+    "category": "vabench_acoustics_music",
+    "seed": 1077,
+    "source_benchmark": "VABench",
+    "source_repo": "tanABCC/VABench",
+    "source_file": "json_files/json_text/easy_Physical_Interaction_and_Acoustic_Phenomena.json",
+    "source_index": 24,
+    "primary_dimension": "easy_Physical_Interaction_and_Acoustic_Phenomena",
+    "dimensions": [
+      "easy_Physical_Interaction_and_Acoustic_Phenomena"
+    ],
+    "raw_prompt_en": "Shouting loudly in the middle of an open field, the sound travels straight forward, fading into the distance without any wall reflections to be heard, only the wind serving as background noise.",
+    "augmented_prompt_en": "Shouting loudly in the middle of an open field, the sound travels straight forward, fading into the distance without any wall reflections to be heard, only the wind serving as background noise.",
+    "raw_prompt_vision": "A person shouting in the middle of an open field with no walls or obstacles nearby, under an open sky.",
+    "raw_prompt_audio": "Loud shouting traveling forward, fading with distance, no echoes, only wind as background noise.",
+    "prompt_json": {
+      "global_layer": {
+        "context": "VABench (easy_Physical_Interaction_and_Acoustic_Phenomena)",
+        "description": "Shouting loudly in the middle of an open field, the sound travels straight forward, fading into the distance without any wall reflections to be heard, only the wind serving as background noise.",
+        "aesthetics": {
+          "style": "naturalistic high-definition cinematic cinematography",
+          "mood_atmosphere": "faithful to scene description"
+        },
+        "audio_baseline": {
+          "ambience": "Loud shouting traveling forward, fading with distance, no echoes, only wind as background noise.",
+          "dialogue": {
+            "language": "",
+            "speaker_tags": []
+          }
+        },
+        "video_metadata": {
+          "duration": 10.0,
+          "aspect_ratio": "16:9"
+        }
+      },
+      "dynamic_layer": {
+        "timeline_segments": [
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:00.0-00:05.0",
+              "segment_description": "A person shouting in the middle of an open field with no walls or obstacles nearby, under an open sky."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          },
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:05.0-00:10.0",
+              "segment_description": "Continuous progression of the scene: A person shouting in the middle of an open field with no walls or obstacles nearby, under an open sky."
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          }
+        ]
+      },
+      "reference_layer": []
+    }
+  },
+  {
+    "sample_id": "eval_078",
+    "index": 78,
+    "category": "vabench_acoustics_music",
+    "seed": 1078,
+    "source_benchmark": "VABench",
+    "source_repo": "tanABCC/VABench",
+    "source_file": "json_files/json_text/easy_Physical_Interaction_and_Acoustic_Phenomena.json",
+    "source_index": 36,
+    "primary_dimension": "easy_Physical_Interaction_and_Acoustic_Phenomena",
+    "dimensions": [
+      "easy_Physical_Interaction_and_Acoustic_Phenomena"
+    ],
+    "raw_prompt_en": "A sustained, intense low-frequency resonance from deep underground during the earthquake, like countless heavy trucks passing at once, accompanied by the swaying and creaking of buildings.",
+    "augmented_prompt_en": "A sustained, intense low-frequency resonance from deep underground during the earthquake, like countless heavy trucks passing at once, accompanied by the swaying and creaking of buildings.",
+    "raw_prompt_vision": "Buildings swaying and creaking during an earthquake",
+    "raw_prompt_audio": "Sustained, intense low-frequency resonance like countless heavy trucks passing at once, accompanied by creaking structures",
+    "prompt_json": {
+      "global_layer": {
+        "context": "VABench (easy_Physical_Interaction_and_Acoustic_Phenomena)",
+        "description": "A sustained, intense low-frequency resonance from deep underground during the earthquake, like countless heavy trucks passing at once, accompanied by the swaying and creaking of buildings.",
+        "aesthetics": {
+          "style": "naturalistic high-definition cinematic cinematography",
+          "mood_atmosphere": "faithful to scene description"
+        },
+        "audio_baseline": {
+          "ambience": "Sustained, intense low-frequency resonance like countless heavy trucks passing at once, accompanied by creaking structures",
+          "dialogue": {
+            "language": "",
+            "speaker_tags": []
+          }
+        },
+        "video_metadata": {
+          "duration": 10.0,
+          "aspect_ratio": "16:9"
+        }
+      },
+      "dynamic_layer": {
+        "timeline_segments": [
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:00.0-00:05.0",
+              "segment_description": "Buildings swaying and creaking during an earthquake"
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          },
+          {
+            "segment_basic_info": {
+              "timestamp_range": "00:05.0-00:10.0",
+              "segment_description": "Continuous progression of the scene: Buildings swaying and creaking during an earthquake"
+            },
+            "audio": {
+              "dialogue_lines": []
+            }
+          }
+        ]
+      },
+      "reference_layer": []
+    }
+  }
+]
