@@ -1276,7 +1276,13 @@ class CriticMultiLayerGANHead(nn.Module):
         if not self._capturing or layer_idx not in self.layer_indices:
             return
         out_t = output[0] if isinstance(output, (tuple, list)) else output
-        h = out_t.float().mean(dim=1) if out_t.ndim == 3 else out_t.float()
+        if out_t.ndim == 3:
+            h = out_t.float().mean(dim=1)
+        elif out_t.ndim == 2 and out_t.shape[-1] != self.hidden_size and out_t.shape[-1] % self.hidden_size == 0:
+            # MAGI-2 mHC flattens streams into [S_local, mhc_streams * hidden_size] (e.g. 4 * 3072 = 12288)
+            h = out_t.float().view(out_t.shape[0], -1, self.hidden_size).mean(dim=1)
+        else:
+            h = out_t.float()
         mod_map = getattr(modality_dispatcher, "permuted_modality_mapping", None)
         if mod_map is None:
             vid_mask = torch.ones(h.shape[0], dtype=torch.bool, device=h.device)

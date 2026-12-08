@@ -104,39 +104,51 @@ run_stage() {
 }
 
 # Stage A: W1-T6 Base ODE Warm-Start (8 steps, p_t1=0.15, mid_t, Dense->AP79 switch at step 5)
-run_stage "STAGE_A_W1_T6_WARMSTART" 1 \
-    "${BASE_DIR}/f1/training/train_base_distill.py \
-     --stage warmstart \
-     --traces-dir ${TRACES_DIR} \
-     --emb-dir ${EMB_DIR} \
-     --null-emb-pt ${NULL_EMB_PT} \
-     --save-dir ${RUN_DIR}/w1_t6 \
-     --steps 8 --save-every 8 \
-     --p-t1 0.15 \
-     --sparse-mode audio_preserving --sparse-curriculum-start 0.625"
+if [[ -f "${RUN_DIR}/w1_t6/adapters_warmstart_step00008.pt" ]]; then
+    echo "[RESUME] Reusing verified Stage A checkpoint: ${RUN_DIR}/w1_t6/adapters_warmstart_step00008.pt"
+else
+    run_stage "STAGE_A_W1_T6_WARMSTART" 1 \
+        "${BASE_DIR}/f1/training/train_base_distill.py \
+         --stage warmstart \
+         --traces-dir ${TRACES_DIR} \
+         --emb-dir ${EMB_DIR} \
+         --null-emb-pt ${NULL_EMB_PT} \
+         --save-dir ${RUN_DIR}/w1_t6 \
+         --steps 8 --save-every 8 \
+         --p-t1 0.15 \
+         --sparse-mode audio_preserving --sparse-curriculum-start 0.625"
+fi
 
 # Stage B: W2-T1 Atlas DMD2 + CriticMultiLayerGANHead (6 steps, 5:1 cadence, Adam beta1=0, loaded from W1-T6)
-run_stage "STAGE_B_W2_T1_ATLAS_DMD2" 2 \
-    "${BASE_DIR}/f1/training/train_base_distill.py \
-     --stage dmd2 \
-     --traces-dir ${TRACES_DIR} \
-     --emb-dir ${EMB_DIR} \
-     --null-emb-pt ${NULL_EMB_PT} \
-     --save-dir ${RUN_DIR}/w2_t1 \
-     --init-adapter-pt ${RUN_DIR}/w1_t6/adapters_warmstart_step00008.pt \
-     --steps 6 --save-every 6 \
-     --critic-steps-per-student 5 \
-     --rollout-steps 8 \
-     --sparse-mode audio_preserving"
+if [[ -f "${RUN_DIR}/w2_t1/adapters_dmd2_step00006.pt" ]]; then
+    echo "[RESUME] Reusing verified Stage B checkpoint: ${RUN_DIR}/w2_t1/adapters_dmd2_step00006.pt"
+else
+    run_stage "STAGE_B_W2_T1_ATLAS_DMD2" 2 \
+        "${BASE_DIR}/f1/training/train_base_distill.py \
+         --stage dmd2 \
+         --traces-dir ${TRACES_DIR} \
+         --emb-dir ${EMB_DIR} \
+         --null-emb-pt ${NULL_EMB_PT} \
+         --save-dir ${RUN_DIR}/w2_t1 \
+         --init-adapter-pt ${RUN_DIR}/w1_t6/adapters_warmstart_step00008.pt \
+         --steps 6 --save-every 6 \
+         --critic-steps-per-student 5 \
+         --rollout-steps 8 \
+         --sparse-mode audio_preserving"
+fi
 
 # Stage C: W1-T7 Direct 1-Step CFG=1 (1,1,1) Refiner LoRA on 4 banked 1080p pairs
-run_stage "STAGE_C_W1_T7_REFINER_1STEP" 3 \
-    "${BASE_DIR}/f1/training/train_refiner_distill.py \
-     --traces-dir ${TRACES_DIR} \
-     --emb-dir ${EMB_DIR} \
-     --save-dir ${RUN_DIR}/w1_t7 \
-     --steps 6 --save-every 6 \
-     --refiner-radius 1,1,1"
+if [[ -f "${RUN_DIR}/w1_t7/adapters_refiner_step00006.pt" ]]; then
+    echo "[RESUME] Reusing verified Stage C checkpoint: ${RUN_DIR}/w1_t7/adapters_refiner_step00006.pt"
+else
+    run_stage "STAGE_C_W1_T7_REFINER_1STEP" 3 \
+        "${BASE_DIR}/f1/training/train_refiner_distill.py \
+         --traces-dir ${TRACES_DIR} \
+         --emb-dir ${EMB_DIR} \
+         --save-dir ${RUN_DIR}/w1_t7 \
+         --steps 6 --save-every 6 \
+         --refiner-radius 1,1,1"
+fi
 
 # Stage D: End-to-End Distilled Inference (8x1 Base AP79 + 1x1 Refiner (1,1,1) + 8-GPU TurboVAED -> 1080p MP4)
 run_stage "STAGE_D_DISTILLED_INFERENCE_8x1_1x1" 4 \
