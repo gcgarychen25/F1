@@ -1,0 +1,20 @@
+{
+  "cand_dir": "$PSCRATCH/f1/outputs/w1_t5_probe4/sparse_ap_85pct",
+  "num_scored": 4,
+  "mean_synchformer_desync_s": 0.625,
+  "per_sample_desync_s": {
+    "eval_000": 0.0,
+    "eval_025": 1.5,
+    "eval_050": 1.0,
+    "eval_075": 0.0
+  },
+  "syncnet2_mean_lse_c": 1.821,
+  "syncnet2_mean_lse_d": 11.0613,
+  "per_sample_syncnet2": {
+    "eval_050": {
+      "lse_c_conf": 1.821,
+      "lse_d_dist": 11.0613,
+      "av_offset_frames": -8.0
+    }
+  }
+}

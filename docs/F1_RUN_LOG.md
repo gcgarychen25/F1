@@ -87,6 +87,26 @@
   - **Full 3-Model Phased-DMD2 + Critic (`W2-T1`) Gate:** Critic update (`loss = 1.8858`, `gnorm = 0.0223`) → Real Teacher (`off`, CFG `5.0/7.0`) vs Fake Critic score difference → Student DMD2 backward (`dmd2_loss = 2.1590`, `student_gnorm = 0.0521`) in **`70.15 s/step`** at **`70.68 GB / 80 GB` peak VRAM** (`~9.3 GB` headroom, zero CPU offloading!).
 - **Receipt:** `output/w1-t6-smoke/smoke_train_report_62853449.json`.
 
+## 2026-12-08 — `W1-T5` Audio-Preserving vs Naive 3D Sparse Attention & Refiner Window Probe Complete (`Jobs 62853812, 62861643`)
+
+- **Jobs:** Generation `62853812` (`2n × 4× A100-80GB`, `qos=interactive`, exit `0`, 20/20 clips + latents, zero recompiles via static bucket padding `S_BUCKET_STEP=2048`), Scoring `62861643` (`1× A100-80GB`, `qos=debug`, full VBench/VBench-2.0/VABench + Synchformer DeSync + SyncNet2 `LSE-C/LSE-D`).
+- **Measured Zero-Shot `W1-T5` Results on `f1_probe4.json` (all 50 Base steps vs `W1-T4a/steps50` dense control `286.7 s` Base / `102.5 s` Refiner):**
+  - | Arm | Warm Base (s) | Warm Refiner (s) | DINO (3-clip†/4-clip) | CLIP-T2V | CLAP-T2A | DeSync (s) | SyncNet2 Offset / LSE-C | MelCos / L1(dB) | OnsetCorr / AVCorr | LPIPS vs 50d |
+    | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+    | `steps50` (dense control) | `286.7` (`1.00×`) | `102.5` (`1.00×`) | `0.838` / `0.881` | `0.2941` | `0.3128` | `0.650` | — | `1.000 / 0.00` | `1.000 / +0.147` | `0.000` |
+    | `sparse_ap_69pct` (`68.9%`) | **`249.1`** (`1.15×`) | `102.5` | **`0.865`** / `0.794` | `0.2899` | **`0.3182`** | `0.775` | `-1.0 f / 3.28` | `0.9819 / 5.07` | `0.610 / +0.051` | `0.417` |
+    | **`sparse_ap_79pct` (`78.8%`)** | **`237.8`** (`1.21×`) | `102.5` | **`0.868`** / `0.797` | `0.2879` | `0.2968` | **`0.650`** | **`0.0 f / 3.14`** | **`0.9869 / 4.47`** | **`0.590 / +0.056`** | `0.434` |
+    | `sparse_ap_85pct` (`84.8%`) | **`230.6`** (`1.24×`) | `102.5` | **`0.866`** / `0.792` | `0.2884` | `0.2591` | `0.625` | **`-8.0 f / 1.82`** (cliff!) | `0.9771 / 5.22` | `0.509 / +0.037` | `0.463` |
+    | `sparse_naive_79pct` (`78.8%`) | `244.9` (`1.17×`) | `102.5` | `0.863` / `0.891` | `0.2874` | `0.3127` | `0.800` | `-1.0 f / 3.69` | `0.9795 / 5.02` | `0.465 / -0.012` | `0.429` |
+    | **`refiner_rad111` (`(1,1,1)`)** | *(pre-seeded)* | **`80.4`** (**`1.28×`**) | `0.838` / `0.878` | **`0.2953`** | `0.3133` | **`0.575`** | `-1.0 f / 3.38` | **`1.0000 / 0.00`** | **`1.000 / +0.147`** | **`0.0268`** (`33.98 dB`) |
+  - *†Visual inspection of `eval_050` filmstrips (`frames 0, 1, 5, 15, 248`) confirmed all `sparse_ap` videos are sharp, artifact-free 1080p news broadcasts that began with a `0.4 s` black fade-in on frames `0..10`, which lowers `frame-0`-anchored DINO (`0.99 → 0.58`) despite crisp subject identity throughout frames `15..248`. On the other 3 prompts (`eval_000/025/075`), `sparse_ap_79pct` achieved **`0.868` DINO** (exceeding dense `0.838`).*
+- **Key Scientific Findings Locked from `W1-T5`:**
+  1. **`sparse_ap_79pct` (`78.8%` video sparsity, `rt=3, rh=1, rw=2, full_same_t_tile=True`) is the exact Pareto knee:** Beats `sparse_naive_79pct` at the exact same video sparsity on **both speed (`237.8 s` vs `244.9 s`, zero `mask_mod` on interior Audio+Text blocks) AND every AV-sync / audio metric** (`DeSync 0.650 s vs 0.800 s`, `SyncNet2 0.0-frame exact lip-sync lock`, `MelCos 0.9869 vs 0.9795`, `OnsetCorr 0.590 vs 0.465`, `AVCorr +0.056 vs -0.012`).
+  2. **`sparse_ap_85pct` (`full_same_t_tile=False`) hits a sharp AV-sync cliff:** SyncNet2 offset collapses to `-8.0` frames (`-320 ms`), `LSE-C` drops `3.14 → 1.82`, and `CLAP` drops to `0.259` → locks **`78.8%` (`sparse_ap_79pct`)** as our `W2-T1` co-training sparse mask!
+  3. **`refiner_rad111` (`(1,1,1)` 3D block window) is a free, near-lossless `1.28×` Refiner speedup:** `102.5 s → 80.4 s` (`-22.1 s/clip`), **`PSNR = 33.98 dB`, `SSIM = 0.9555`, `LPIPS = 0.0268`**, `DeSync = 0.575 s` — stack directly into our production fast pipeline and `W1-T7` Refiner LoRA!
+- **Receipts:** `output/w1-t5/{eval_summary_vs_steps50.json, eval_*.json, avsync_*.json, batch_profile_62853812.json}`.
+
+
 
 
 

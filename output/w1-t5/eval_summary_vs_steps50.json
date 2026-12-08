@@ -1,0 +1,167 @@
+{
+  "sparse_ap_69pct": {
+    "num_samples": 4,
+    "timing_mean_s": {
+      "base": 290.17,
+      "refiner": 133.25,
+      "vae": 4.64,
+      "total": 435.44
+    },
+    "summary_mean": {
+      "audio_metrics.audio_logmel_cos": 0.98193,
+      "audio_metrics.audio_logmel_l1_db": 5.0727,
+      "audio_metrics.audio_mfcc_cos": 0.98285,
+      "audio_metrics.audio_onset_corr_vs_ref": 0.6099,
+      "audio_metrics.audio_onset_lag_frames": 0.0,
+      "audio_metrics.audio_onset_lag_ms": 0.0,
+      "audio_metrics.audio_rms": 0.02043,
+      "audio_metrics.audio_rms_ratio_vs_ref": 0.95185,
+      "audio_metrics.av_onset_motion_corr": 0.05053,
+      "audio_metrics.stereo_lr_ratio": 1.03425,
+      "motion_mean": 0.0123,
+      "public_metrics.clip_text_video_alignment": 0.28994,
+      "public_metrics.vabench_clap_text_audio_alignment": 0.31819,
+      "public_metrics.vbench_clip_background_consistency": 0.88153,
+      "public_metrics.vbench_dino_subject_consistency": 0.79415,
+      "public_metrics.vbench_temporal_flickering": 0.9877,
+      "sharpness_laplacian": 0.00085,
+      "visual_parity.lpips_alex": 0.41699,
+      "visual_parity.motion_ratio_vs_ref": 1.24977,
+      "visual_parity.psnr_db": 13.9465,
+      "visual_parity.sharpness_ratio_vs_ref": 1.00255,
+      "visual_parity.ssim": 0.55171
+    }
+  },
+  "sparse_ap_79pct": {
+    "num_samples": 4,
+    "timing_mean_s": {
+      "base": 237.8,
+      "refiner": 102.59,
+      "vae": 4.46,
+      "total": 351.46
+    },
+    "summary_mean": {
+      "audio_metrics.audio_logmel_cos": 0.98685,
+      "audio_metrics.audio_logmel_l1_db": 4.47435,
+      "audio_metrics.audio_mfcc_cos": 0.98766,
+      "audio_metrics.audio_onset_corr_vs_ref": 0.59,
+      "audio_metrics.audio_onset_lag_frames": 0.0,
+      "audio_metrics.audio_onset_lag_ms": 0.0,
+      "audio_metrics.audio_rms": 0.02,
+      "audio_metrics.audio_rms_ratio_vs_ref": 0.938,
+      "audio_metrics.av_onset_motion_corr": 0.05572,
+      "audio_metrics.stereo_lr_ratio": 1.03753,
+      "motion_mean": 0.01271,
+      "public_metrics.clip_text_video_alignment": 0.28789,
+      "public_metrics.vabench_clap_text_audio_alignment": 0.29683,
+      "public_metrics.vbench_clip_background_consistency": 0.87645,
+      "public_metrics.vbench_dino_subject_consistency": 0.79661,
+      "public_metrics.vbench_temporal_flickering": 0.98729,
+      "sharpness_laplacian": 0.00087,
+      "visual_parity.lpips_alex": 0.43392,
+      "visual_parity.motion_ratio_vs_ref": 1.3608,
+      "visual_parity.psnr_db": 14.05175,
+      "visual_parity.sharpness_ratio_vs_ref": 1.02427,
+      "visual_parity.ssim": 0.53772
+    }
+  },
+  "sparse_ap_85pct": {
+    "num_samples": 4,
+    "timing_mean_s": {
+      "base": 230.62,
+      "refiner": 102.58,
+      "vae": 4.46,
+      "total": 344.26
+    },
+    "summary_mean": {
+      "audio_metrics.audio_logmel_cos": 0.97711,
+      "audio_metrics.audio_logmel_l1_db": 5.22357,
+      "audio_metrics.audio_mfcc_cos": 0.97807,
+      "audio_metrics.audio_onset_corr_vs_ref": 0.50865,
+      "audio_metrics.audio_onset_lag_frames": 0.0,
+      "audio_metrics.audio_onset_lag_ms": 0.0,
+      "audio_metrics.audio_rms": 0.02153,
+      "audio_metrics.audio_rms_ratio_vs_ref": 1.02215,
+      "audio_metrics.av_onset_motion_corr": 0.03663,
+      "audio_metrics.stereo_lr_ratio": 1.04005,
+      "motion_mean": 0.01212,
+      "public_metrics.clip_text_video_alignment": 0.28843,
+      "public_metrics.vabench_clap_text_audio_alignment": 0.2591,
+      "public_metrics.vbench_clip_background_consistency": 0.88163,
+      "public_metrics.vbench_dino_subject_consistency": 0.79227,
+      "public_metrics.vbench_temporal_flickering": 0.98788,
+      "sharpness_laplacian": 0.00081,
+      "visual_parity.lpips_alex": 0.46324,
+      "visual_parity.motion_ratio_vs_ref": 1.3896,
+      "visual_parity.psnr_db": 13.562,
+      "visual_parity.sharpness_ratio_vs_ref": 0.94542,
+      "visual_parity.ssim": 0.51223
+    }
+  },
+  "sparse_naive_79pct": {
+    "num_samples": 4,
+    "timing_mean_s": {
+      "base": 244.93,
+      "refiner": 102.55,
+      "vae": 4.46,
+      "total": 358.68
+    },
+    "summary_mean": {
+      "audio_metrics.audio_logmel_cos": 0.97953,
+      "audio_metrics.audio_logmel_l1_db": 5.02035,
+      "audio_metrics.audio_mfcc_cos": 0.98084,
+      "audio_metrics.audio_onset_corr_vs_ref": 0.46532,
+      "audio_metrics.audio_onset_lag_frames": 0.0,
+      "audio_metrics.audio_onset_lag_ms": 0.0,
+      "audio_metrics.audio_rms": 0.02201,
+      "audio_metrics.audio_rms_ratio_vs_ref": 1.04767,
+      "audio_metrics.av_onset_motion_corr": -0.01215,
+      "audio_metrics.stereo_lr_ratio": 1.03422,
+      "motion_mean": 0.01203,
+      "public_metrics.clip_text_video_alignment": 0.28741,
+      "public_metrics.vabench_clap_text_audio_alignment": 0.31271,
+      "public_metrics.vbench_clip_background_consistency": 0.9394,
+      "public_metrics.vbench_dino_subject_consistency": 0.8911,
+      "public_metrics.vbench_temporal_flickering": 0.98796,
+      "sharpness_laplacian": 0.00088,
+      "visual_parity.lpips_alex": 0.42875,
+      "visual_parity.motion_ratio_vs_ref": 1.19588,
+      "visual_parity.psnr_db": 14.20525,
+      "visual_parity.sharpness_ratio_vs_ref": 1.0281,
+      "visual_parity.ssim": 0.54405
+    }
+  },
+  "refiner_rad111": {
+    "num_samples": 4,
+    "timing_mean_s": {
+      "base": 0.0,
+      "refiner": 80.42,
+      "vae": 4.46,
+      "total": 91.58
+    },
+    "summary_mean": {
+      "audio_metrics.audio_logmel_cos": 1.0,
+      "audio_metrics.audio_logmel_l1_db": 0.0,
+      "audio_metrics.audio_mfcc_cos": 1.0,
+      "audio_metrics.audio_onset_corr_vs_ref": 1.0,
+      "audio_metrics.audio_onset_lag_frames": 0.0,
+      "audio_metrics.audio_onset_lag_ms": 0.0,
+      "audio_metrics.audio_rms": 0.02176,
+      "audio_metrics.audio_rms_ratio_vs_ref": 1.0,
+      "audio_metrics.av_onset_motion_corr": 0.14702,
+      "audio_metrics.stereo_lr_ratio": 1.03978,
+      "motion_mean": 0.01017,
+      "public_metrics.clip_text_video_alignment": 0.2953,
+      "public_metrics.vabench_clap_text_audio_alignment": 0.31331,
+      "public_metrics.vbench_clip_background_consistency": 0.9341,
+      "public_metrics.vbench_dino_subject_consistency": 0.87751,
+      "public_metrics.vbench_temporal_flickering": 0.98983,
+      "sharpness_laplacian": 0.00081,
+      "visual_parity.lpips_alex": 0.02683,
+      "visual_parity.motion_ratio_vs_ref": 1.02825,
+      "visual_parity.psnr_db": 33.9755,
+      "visual_parity.sharpness_ratio_vs_ref": 0.95867,
+      "visual_parity.ssim": 0.95553
+    }
+  }
+}
