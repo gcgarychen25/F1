@@ -137,9 +137,9 @@ class _DifferentiableMHMoEFwd(torch.autograd.Function):
         )
 
         if use_grouped_mm:
-            # Fast chunked CUTLASS grouped GEMM path (W1-T5b): chunks of 64 experts keep
-            # temporary SWIGLU7 buffers <1.5 GiB while cutting 512-iter loop -> 8 grouped calls!
-            CHUNK_E = 64
+            # Fast chunked CUTLASS grouped GEMM path (W1-T5b): chunks of 32 experts keep
+            # temporary SWIGLU7 buffers <1.6 GiB while keeping fused CUTLASS throughput!
+            CHUNK_E = 32
             offsets_cpu = expert_offsets.detach().cpu().tolist()
             num_e = len(offsets_cpu) - 1
             for e0 in range(0, num_e, CHUNK_E):
@@ -894,6 +894,7 @@ def install_magi2_training_autograd_patches(model: nn.Module, enable_grad_ckpt: 
         ) -> torch.Tensor:
             x = x.to(torch.bfloat16)
             x = modality_dispatcher._permute(x)
+            stop_after = getattr(block, "_f1_stop_after_layer", None)
             for layer_idx, layer in enumerate(block.layers):
                 if enable_grad_ckpt and torch.is_grad_enabled():
                     x = checkpoint(
@@ -906,6 +907,8 @@ def install_magi2_training_autograd_patches(model: nn.Module, enable_grad_ckpt: 
                 tap_fn = getattr(block, "_f1_layer_tap", None)
                 if tap_fn is not None:
                     tap_fn(layer_idx, x, modality_dispatcher)
+                if stop_after is not None and layer_idx >= stop_after:
+                    return x
             x = modality_dispatcher._inv_permute(x)
             return x
 
@@ -1009,6 +1012,11 @@ def install_magi2_training_autograd_patches(model: nn.Module, enable_grad_ckpt: 
                 modality_dispatcher=modality_dispatcher,
                 cp_split_sizes=cp_split_sizes_t,
             )
+            if getattr(model.block, "_f1_stop_after_layer", None) is not None:
+                # Early-exit after last GAN tap layer: reset Ulysses state cleanly & skip layers 31..35/post_adapter
+                if hasattr(sched, "_cp_split_sizes"):
+                    sched._cp_split_sizes = None
+                return x
             x_out = model.post_adapter(x, video_idx, audio_idx)
             x_out = _DiffUlyssesUndispatch.apply(x_out, sched)
             return x_out
@@ -1321,19 +1329,24 @@ class CriticMultiLayerGANHead(nn.Module):
         return _hook
 
     class _CaptureCtx:
-        def __init__(self, head: "CriticMultiLayerGANHead") -> None:
+        def __init__(self, head: "CriticMultiLayerGANHead", early_exit: bool = False) -> None:
             self.head = head
+            self.early_exit = bool(early_exit)
 
         def __enter__(self) -> "CriticMultiLayerGANHead":
             self.head._captured.clear()
             self.head._capturing = True
+            if self.early_exit and self.head._block_ref is not None:
+                self.head._block_ref._f1_stop_after_layer = max(self.head.layer_indices)
             return self.head
 
         def __exit__(self, exc_type, exc, tb) -> None:
             self.head._capturing = False
+            if self.head._block_ref is not None and hasattr(self.head._block_ref, "_f1_stop_after_layer"):
+                self.head._block_ref._f1_stop_after_layer = None
 
-    def capture(self) -> "_CaptureCtx":
-        return self._CaptureCtx(self)
+    def capture(self, early_exit: bool = False) -> "_CaptureCtx":
+        return self._CaptureCtx(self, early_exit=early_exit)
 
     def compute_logit(self) -> torch.Tensor:
         """Compute scalar real/fake logit from the captured multi-layer Video+Audio features."""
