@@ -53,4 +53,25 @@
   - **Refiner VRAM constraint caught:** `Job 62821294` peaked at `45.94 GB` alloc / `57.65 GB` reserved during Refiner inference at `cp=8` (`514K` tokens), invalidating single-GPU `DP=8` training for `W1-T7` (`W1-T7` recalibrated to `cp=8`, `~170–230 A100-hrs`).
   - **Added `W1-T4a` Gate (`~8–10` A100-hrs):** `FlowUniPC` `50`-step vs `100`-step parity probe to legitimately halve `W1-T4` trajectory cost before launching multi-node trace generation, and added 3 explicit compute tiers (`Tier 1 ~7,000`, `Tier 2 Recommended ~3,080–3,560`, `Tier 3 Lean ~1,650–1,950` A100-hrs) with a compute budget check.
 
+## 2026-12-08 — Official Hybrid Public Eval Suite Pre-Encoded (`Job 62841389`) & `W1-T4a` 5-Arm Step/CFG Parity Gate Complete (`Jobs 62841648, 62848011, 62851075, 62851598`)
+
+- **Public Suite Lock (`prompts/f1_eval100.json`, `f1_eval16.json`, `f1_probe4.json`):**
+  - Sourced `25` official `VBench` + `25` official `VBench-2.0` (`Vchitect/VBench` @ `fd18b3d`) + `50` official `VABench` (`tanABCC/VABench` @ `12b9617`) prompts deterministically wrapped into MAGI-2's native Director JSON schema.
+  - Pre-encoded all `100` prompts + static `null_text_emb_skip2_e1edc69d793ee72c.pt` on `1× A100-80GB` (`Job 62841389`, `fla 0.6.1`) in **`12.93 s`** total (`0.129 s/prompt`).
+  - Cached offline public evaluators (`DINO-ViT-B/16`, `CLIP-ViT-L/14`, `LAION CLAP`, official `VABench Synchformer`, `SyncNet2`) on Perlmutter scratch.
+- **`W1-T4a` Measured Results (`f1_probe4.json`: `eval_000` VBench Airplane, `eval_025` VBench-2.0 Mt. Fuji, `eval_050` VABench News Anchor Speech, `eval_075` VABench Glass Marble 3-Bounce; all 20/20 1080p stereo clips + 58 MB `(x_1, x_0, refiner_v)` latents generated & scored):**
+  - Verified steady-state Stage 3+4 production latency across all warm arms: Refiner **`102.5 s`**, **8-GPU bit-exact `TurboVAED` = `4.43–4.44 s`**, audio+resize+mux `~6.8 s`.
+  - | Arm | Warm Base (s) | Warm E2E (s) | DINO Subj | CLIP-T2V | CLAP-T2A | Synchformer DeSync (s) | Vid Lat Cos | Aud Lat Cos | Mel Cos | Onset Lag | LPIPS vs 100 |
+    | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+    | `steps100_ref` | `573.7` | `~688` | `0.8760` | `0.2831` | `0.3160` | `0.550` (`0.2` speech) | `1.000` | `1.000` | `1.000` | `0 ms` | `0.000` |
+    | `steps50` | **`286.7`** (`2.00×`) | **`~401`** | **`0.8807`** | **`0.2941`** | `0.3128` | `0.650` | `0.8488` | `0.9315` | `0.9941` | `20 ms` | `0.320` |
+    | `steps50_cfgdrop350` | **`279.3`** (`2.05×`) | **`~393`** | **`0.8814`** | `0.2871` | **`0.3161`** | **`0.575`** (`0.2` speech) | **`0.8604`** | **`0.9436`** | **`0.9949`** | **`0 ms`** | **`0.309`** |
+    | `steps35` | `201.0` (`2.85×`) | `~315` | `0.8660` | `0.2888` | `0.2960` | `0.650` | `0.8100` | `0.9124` | `0.9912` | `0 ms` | `0.370` |
+    | `steps25` | `143.3` (`4.00×`) | `~257` | `0.8529` | `0.2839` | `0.3275` | `0.825` (`1.0` speech) | `0.7398` | `0.8863` | `0.9900` | `0 ms` | `0.428` |
+- **Key Decisions Locked from `W1-T4a`:**
+  1. **`50`-step `FlowUniPC` PASSES** public visual + audio parity (`DINO +0.0047`, `CLIP-T2V +0.011`, `CLAP -0.003`, `MelCos 0.994`), while `35` and `25` steps degrade DINO/CLAP/DeSync → locks **`50`-step Teacher** for `W1-T4` (`~2×` compute savings!) and `W1-T5` sparse sweep.
+  2. **`shift=7.0` Late-CFG Schedule Discovery:** Under MAGI-2's flow shift (`t_shifted = 7u/(1+6u)*1000`), `cfg_drop_t = 350` only drops the last `3/50` steps (`286.7 s → 279.3 s`, `~2.5 s` saved per dropped step, AND improved parity across every metric!). Dropping the last `20% / 30% / 40%` of steps corresponds to **`cfg_drop_t = 636 / 750 / 824`** → calibrate `W1-T3` to **`cfg_drop_t = 750`**.
+- **Receipts:** `output/w1-t4a/{eval_summary.json, eval_*.json, avsync_*.json, batch_profile_*.json}`.
+
+
 

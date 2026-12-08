@@ -198,22 +198,36 @@ def main() -> None:
 
     data_proxy = Magi2DataProxy(config.evaluation_config.data_proxy_config)
 
-    # 1. Verify zero-init exact identity: mode="off" == mode="student_high"
+    # 1. Verify zero-init exact identity: mode="off" == mode="student_high" (+ repeatability check)
     t_test = 0.75
     xt_v = (1.0 - t_test) * x0_v + t_test * x1_v
     xt_a = (1.0 - t_test) * x0_a + t_test * x1_a
-    inp_test = _build_b1_model_input(data_proxy, xt_v, xt_a, txt_emb, t_test, device)
     with torch.inference_mode():
         ctrl.set_mode("off")
-        vo_off, ao_off = data_proxy.process_output(model(*inp_test))
+        vo_off, ao_off = data_proxy.process_output(
+            model(*_build_b1_model_input(data_proxy, xt_v, xt_a, txt_emb, t_test, device))
+        )
+        vo_off2, ao_off2 = data_proxy.process_output(
+            model(*_build_b1_model_input(data_proxy, xt_v, xt_a, txt_emb, t_test, device))
+        )
         ctrl.set_mode("student_high")
-        vo_hi, ao_hi = data_proxy.process_output(model(*inp_test))
+        vo_hi, ao_hi = data_proxy.process_output(
+            model(*_build_b1_model_input(data_proxy, xt_v, xt_a, txt_emb, t_test, device))
+        )
     zero_init_diff_v = float((vo_off.float() - vo_hi.float()).abs().max().item())
     zero_init_diff_a = float((ao_off.float() - ao_hi.float()).abs().max().item())
+    repeat_diff_v = float((vo_off.float() - vo_off2.float()).abs().max().item())
+    zero_init_cos_v = float(
+        torch.nn.functional.cosine_similarity(vo_off.float().flatten(), vo_hi.float().flatten(), dim=0).item()
+    )
+    zero_init_cos_a = float(
+        torch.nn.functional.cosine_similarity(ao_off.float().flatten(), ao_hi.float().flatten(), dim=0).item()
+    )
     if rank == 0:
         print(
-            f"[f1-train-smoke] Zero-init identity check: max_diff_v={zero_init_diff_v:.2e}, "
-            f"max_diff_a={zero_init_diff_a:.2e}",
+            f"[f1-train-smoke] Zero-init identity check: max_diff_v={zero_init_diff_v:.2e} "
+            f"(repeat_off_v={repeat_diff_v:.2e}, cos_v={zero_init_cos_v:.6f}), "
+            f"max_diff_a={zero_init_diff_a:.2e} (cos_a={zero_init_cos_a:.6f})",
             flush=True,
         )
 
@@ -225,9 +239,14 @@ def main() -> None:
         grad_norm_sq = 0.0
         n_nonzero = 0
         for name, p in model.named_parameters():
-            if p.requires_grad and p.grad is not None and f".{active_mode}" in name:
-                if "f1_router_lora" not in name:
-                    dist.all_reduce(p.grad, op=dist.ReduceOp.AVG)
+            if not p.requires_grad or f".{active_mode}" not in name:
+                continue
+            if "f1_router_lora" not in name:
+                # Every rank MUST call all_reduce in lockstep even if local CP slice had 0 tokens for a modality!
+                g = p.grad if p.grad is not None else torch.zeros_like(p)
+                dist.all_reduce(g, op=dist.ReduceOp.AVG)
+                p.grad = g
+            if p.grad is not None:
                 gn = float(p.grad.float().norm().item())
                 grad_norm_sq += gn * gn
                 if gn > 0.0:
@@ -245,12 +264,19 @@ def main() -> None:
         inp = _build_b1_model_input(data_proxy, xt_v, xt_a, txt_emb, t_test, device)
         v_pred_v, v_pred_a = data_proxy.process_output(model(*inp))
         loss, linfo = flow_ode_warmstart_loss(v_pred_v, v_pred_a, x0_v, x1_v, x0_a, x1_a)
+        _sync()
+        t_fwd = time.perf_counter() - ts0
+        tb0 = time.perf_counter()
         loss.backward()
+        _sync()
+        t_bwd = time.perf_counter() - tb0
 
+        ty0 = time.perf_counter()
         gnorm, n_nonzero = _sync_lora_grads("student_high")
         torch.nn.utils.clip_grad_norm_(ctrl.adapter_parameters("student_high"), 1.0)
         opt_student.step()
         _sync()
+        t_opt = time.perf_counter() - ty0
         dt = time.perf_counter() - ts0
         peak_gb = round(torch.cuda.max_memory_allocated() / (1024 ** 3), 3)
         rec = {
@@ -258,6 +284,9 @@ def main() -> None:
             **linfo,
             "grad_norm": round(gnorm, 5),
             "nonzero_grad_tensors": n_nonzero,
+            "fwd_s": round(t_fwd, 3),
+            "bwd_s": round(t_bwd, 3),
+            "opt_s": round(t_opt, 3),
             "step_s": round(dt, 3),
             "peak_vram_gb": peak_gb,
         }
@@ -333,7 +362,13 @@ def main() -> None:
         "lora_rank": args.rank,
         "base_load_s": round(t_load, 3),
         "lora_summary": summary,
-        "zero_init_max_diff": {"video": zero_init_diff_v, "audio": zero_init_diff_a},
+        "zero_init_max_diff": {
+            "video": zero_init_diff_v,
+            "audio": zero_init_diff_a,
+            "repeat_off_video": repeat_diff_v,
+            "cos_video": round(zero_init_cos_v, 6),
+            "cos_audio": round(zero_init_cos_a, 6),
+        },
         "ode_warmstart_steps": ode_records,
         "ode_loss_drop_ratio": round(ode_records[-1]["loss_total"] / max(ode_records[0]["loss_total"], 1e-8), 4),
         "dmd2_smoke": {

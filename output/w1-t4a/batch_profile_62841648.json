@@ -1,0 +1,255 @@
+{
+  "meta": {
+    "slurm_job_id": "62841648",
+    "world_size": 8,
+    "prompts_json": "$PSCRATCH/f1/prompts/f1_probe4.json",
+    "slice": [
+      0,
+      4
+    ],
+    "stage1_prep_s": 0.538,
+    "base_load_s": 90.773
+  },
+  "arms": {
+    "steps100_ref": {
+      "config": {
+        "name": "steps100_ref",
+        "steps": 100,
+        "refiner_steps": 5,
+        "cfg_drop_t": 0.0,
+        "teacache_thresh": 0.0,
+        "sparse_mode": "none"
+      },
+      "samples": {
+        "eval_000": {
+          "T_base_dit_s": 735.208,
+          "base_peak_gb": 49.048,
+          "sampler_stats": {
+            "total_steps": 100,
+            "steps_computed": 0,
+            "steps_skipped_teacache": 0,
+            "steps_cfg_dropped_b1": 0,
+            "cfg_drop_t": 0.0,
+            "teacache_thresh": 0.0
+          }
+        },
+        "eval_025": {
+          "T_base_dit_s": 573.763,
+          "base_peak_gb": 49.058,
+          "sampler_stats": {
+            "total_steps": 100,
+            "steps_computed": 0,
+            "steps_skipped_teacache": 0,
+            "steps_cfg_dropped_b1": 0,
+            "cfg_drop_t": 0.0,
+            "teacache_thresh": 0.0
+          }
+        },
+        "eval_050": {
+          "T_base_dit_s": 573.122,
+          "base_peak_gb": 49.051,
+          "sampler_stats": {
+            "total_steps": 100,
+            "steps_computed": 0,
+            "steps_skipped_teacache": 0,
+            "steps_cfg_dropped_b1": 0,
+            "cfg_drop_t": 0.0,
+            "teacache_thresh": 0.0
+          }
+        },
+        "eval_075": {
+          "T_base_dit_s": 574.083,
+          "base_peak_gb": 49.049,
+          "sampler_stats": {
+            "total_steps": 100,
+            "steps_computed": 0,
+            "steps_skipped_teacache": 0,
+            "steps_cfg_dropped_b1": 0,
+            "cfg_drop_t": 0.0,
+            "teacache_thresh": 0.0
+          }
+        }
+      }
+    },
+    "steps50": {
+      "config": {
+        "name": "steps50",
+        "steps": 50,
+        "refiner_steps": 5,
+        "cfg_drop_t": 0.0,
+        "teacache_thresh": 0.0,
+        "sparse_mode": "none"
+      },
+      "samples": {
+        "eval_000": {
+          "T_base_dit_s": 286.815,
+          "base_peak_gb": 49.058,
+          "sampler_stats": {
+            "total_steps": 100,
+            "steps_computed": 0,
+            "steps_skipped_teacache": 0,
+            "steps_cfg_dropped_b1": 0,
+            "cfg_drop_t": 0.0,
+            "teacache_thresh": 0.0
+          }
+        },
+        "eval_025": {
+          "T_base_dit_s": 286.892,
+          "base_peak_gb": 49.058,
+          "sampler_stats": {
+            "total_steps": 100,
+            "steps_computed": 0,
+            "steps_skipped_teacache": 0,
+            "steps_cfg_dropped_b1": 0,
+            "cfg_drop_t": 0.0,
+            "teacache_thresh": 0.0
+          }
+        },
+        "eval_050": {
+          "T_base_dit_s": 286.555,
+          "base_peak_gb": 49.051,
+          "sampler_stats": {
+            "total_steps": 100,
+            "steps_computed": 0,
+            "steps_skipped_teacache": 0,
+            "steps_cfg_dropped_b1": 0,
+            "cfg_drop_t": 0.0,
+            "teacache_thresh": 0.0
+          }
+        },
+        "eval_075": {
+          "T_base_dit_s": 286.552,
+          "base_peak_gb": 49.049,
+          "sampler_stats": {
+            "total_steps": 100,
+            "steps_computed": 0,
+            "steps_skipped_teacache": 0,
+            "steps_cfg_dropped_b1": 0,
+            "cfg_drop_t": 0.0,
+            "teacache_thresh": 0.0
+          }
+        }
+      }
+    },
+    "steps35": {
+      "config": {
+        "name": "steps35",
+        "steps": 35,
+        "refiner_steps": 5,
+        "cfg_drop_t": 0.0,
+        "teacache_thresh": 0.0,
+        "sparse_mode": "none"
+      },
+      "samples": {
+        "eval_000": {
+          "T_base_dit_s": 200.753,
+          "base_peak_gb": 49.058,
+          "sampler_stats": {
+            "total_steps": 100,
+            "steps_computed": 0,
+            "steps_skipped_teacache": 0,
+            "steps_cfg_dropped_b1": 0,
+            "cfg_drop_t": 0.0,
+            "teacache_thresh": 0.0
+          }
+        },
+        "eval_025": {
+          "T_base_dit_s": 202.233,
+          "base_peak_gb": 49.058,
+          "sampler_stats": {
+            "total_steps": 100,
+            "steps_computed": 0,
+            "steps_skipped_teacache": 0,
+            "steps_cfg_dropped_b1": 0,
+            "cfg_drop_t": 0.0,
+            "teacache_thresh": 0.0
+          }
+        },
+        "eval_050": {
+          "T_base_dit_s": 200.567,
+          "base_peak_gb": 49.051,
+          "sampler_stats": {
+            "total_steps": 100,
+            "steps_computed": 0,
+            "steps_skipped_teacache": 0,
+            "steps_cfg_dropped_b1": 0,
+            "cfg_drop_t": 0.0,
+            "teacache_thresh": 0.0
+          }
+        },
+        "eval_075": {
+          "T_base_dit_s": 200.423,
+          "base_peak_gb": 49.049,
+          "sampler_stats": {
+            "total_steps": 100,
+            "steps_computed": 0,
+            "steps_skipped_teacache": 0,
+            "steps_cfg_dropped_b1": 0,
+            "cfg_drop_t": 0.0,
+            "teacache_thresh": 0.0
+          }
+        }
+      }
+    },
+    "steps25": {
+      "config": {
+        "name": "steps25",
+        "steps": 25,
+        "refiner_steps": 5,
+        "cfg_drop_t": 0.0,
+        "teacache_thresh": 0.0,
+        "sparse_mode": "none"
+      },
+      "samples": {
+        "eval_000": {
+          "T_base_dit_s": 143.438,
+          "base_peak_gb": 49.058,
+          "sampler_stats": {
+            "total_steps": 100,
+            "steps_computed": 0,
+            "steps_skipped_teacache": 0,
+            "steps_cfg_dropped_b1": 0,
+            "cfg_drop_t": 0.0,
+            "teacache_thresh": 0.0
+          }
+        },
+        "eval_025": {
+          "T_base_dit_s": 143.407,
+          "base_peak_gb": 49.058,
+          "sampler_stats": {
+            "total_steps": 100,
+            "steps_computed": 0,
+            "steps_skipped_teacache": 0,
+            "steps_cfg_dropped_b1": 0,
+            "cfg_drop_t": 0.0,
+            "teacache_thresh": 0.0
+          }
+        },
+        "eval_050": {
+          "T_base_dit_s": 143.325,
+          "base_peak_gb": 49.051,
+          "sampler_stats": {
+            "total_steps": 100,
+            "steps_computed": 0,
+            "steps_skipped_teacache": 0,
+            "steps_cfg_dropped_b1": 0,
+            "cfg_drop_t": 0.0,
+            "teacache_thresh": 0.0
+          }
+        },
+        "eval_075": {
+          "T_base_dit_s": 143.173,
+          "base_peak_gb": 49.049,
+          "sampler_stats": {
+            "total_steps": 100,
+            "steps_computed": 0,
+            "steps_skipped_teacache": 0,
+            "steps_cfg_dropped_b1": 0,
+            "cfg_drop_t": 0.0,
+            "teacache_thresh": 0.0
+          }
+        }
+      }
+    }
+  }
+}

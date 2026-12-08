@@ -1,0 +1,14 @@
+{
+  "cand_dir": "$PSCRATCH/f1/outputs/w1_t4a/steps35",
+  "num_scored": 4,
+  "mean_synchformer_desync_s": 0.65,
+  "per_sample_desync_s": {
+    "eval_000": 0.0,
+    "eval_025": 1.5,
+    "eval_050": 0.9,
+    "eval_075": 0.2
+  },
+  "syncnet2_mean_lse_c": null,
+  "syncnet2_mean_lse_d": null,
+  "per_sample_syncnet2": {}
+}

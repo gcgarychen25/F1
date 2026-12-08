@@ -220,9 +220,13 @@ def main() -> None:
     def _sync_grads(mode: str) -> float:
         sq = 0.0
         for name, p in model.named_parameters():
-            if p.requires_grad and p.grad is not None and f".{mode}" in name:
-                if "f1_router_lora" not in name:
-                    dist.all_reduce(p.grad, op=dist.ReduceOp.AVG)
+            if not p.requires_grad or f".{mode}" not in name:
+                continue
+            if "f1_router_lora" not in name:
+                g = p.grad if p.grad is not None else torch.zeros_like(p)
+                dist.all_reduce(g, op=dist.ReduceOp.AVG)
+                p.grad = g
+            if p.grad is not None:
                 gn = float(p.grad.float().norm().item())
                 sq += gn * gn
         return sq ** 0.5

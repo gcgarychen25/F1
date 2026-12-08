@@ -589,7 +589,27 @@ def install_magi2_training_autograd_patches(model: nn.Module, enable_grad_ckpt: 
             if not torch.is_grad_enabled():
                 return orig_mh_moe_op(x, moe_key)
             moe_module = preview_mod._magi2_moe_registry[moe_key]
-            return moe_module._forward_impl(x)
+            # Mirror CoreMultiHeadMoE._forward_impl while keeping autograd connected on dummy EP ranks (ranks 6,7)
+            x_heads = x.view(-1, moe_module.num_heads, moe_module.d_head)
+            if moe_module.ep_pad_heads > 0:
+                x_heads = torch.cat(
+                    [x_heads, moe_module._ep_pad_zeros.expand(x_heads.shape[0], -1, -1)], dim=1
+                )
+            ep_group = psm.get_parallel_group("ep") if moe_module.ep_size > 1 else None
+            if moe_module.ep_size > 1:
+                x_heads = preview_mod.ep_dispatch(x_heads, ep_group=ep_group)
+            if moe_module.has_real_moe_heads:
+                topk_probs, topk_indices = moe_module._route(x_heads)
+                out = moe_module._flash_forward(x_heads, topk_probs, topk_indices)
+            else:
+                # CRITICAL: x_heads * 0.0 (NOT torch.zeros_like) keeps autograd connected so
+                # dummy EP ranks still enter ep_dispatch.backward() in lockstep with ranks 0..5!
+                out = x_heads * 0.0
+            if moe_module.ep_size > 1:
+                out = preview_mod.ep_undispatch(out, ep_group=ep_group)
+            if moe_module.ep_pad_heads > 0:
+                out = out[:, : moe_module.num_heads, :]
+            return out.reshape(-1, moe_module.num_heads * moe_module.d_head)
 
         def _patched_flash_forward(self, x_heads, topk_probs, topk_indices):
             gather_ids, probs, expert_offsets = preview_mod._mh_moe_global_sort(
@@ -904,10 +924,11 @@ def dmd2_surrogate_loss(
     v_fake_audio: torch.Tensor,
     lambda_audio: float = 1.5,
 ) -> tuple[torch.Tensor, dict[str, float]]:
-    """Exact stop-grad DMD2 score-difference surrogate loss (gradient = (v_fake - v_real) / norm).
+    """Exact stop-grad DMD2 score-difference surrogate loss (gradient = (v_real - v_fake) / norm).
 
+    In rectified flow ``x_t = (1-t) x_0 + t eps``, ``s_fake - s_real = ((1-t)/t) * (v_real - v_fake)``.
     Minimizing ``0.5 * ||x0_hat - stop_grad(x0_hat - grad_dir)||^2`` produces exact analytical
-    gradient ``dL/dx0_hat = grad_dir`` normalized by mean absolute velocity magnitude for stability.
+    gradient ``dL/dx0_hat = grad_dir`` moving ``x0_hat`` toward the real Teacher distribution.
     """
     with torch.no_grad():
         # In rectified flow x_t = (1-t)x_0 + t*eps, x0 = x_t - t*v => s_real - s_fake ~ (v_fake - v_real)
