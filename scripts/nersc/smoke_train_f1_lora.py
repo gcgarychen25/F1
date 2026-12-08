@@ -294,12 +294,59 @@ def main() -> None:
         if rank == 0:
             print(f"[f1-train-smoke][ODE step {step}] {rec}", flush=True)
 
-    # 3. 1-Step Phased-DMD2 + Critic smoke gate (W2-T1: student_high -> off Teacher -> critic)
+    # 3. 1-Step Phased-DMD2 + Critic smoke gate (W2-T1: memory-minimal sequential graph)
     opt_critic = torch.optim.AdamW(ctrl.adapter_parameters("critic"), lr=args.lr, weight_decay=0.0)
 
     _sync()
     td0 = time.perf_counter()
-    # Student generates 1-step x0_hat (with grad)
+    # (a) No-grad Student rollout to x0_hat_det (keeps peak VRAM ~62 GB by never holding Student+Critic graphs together)
+    with torch.no_grad():
+        ctrl.set_mode("student_high")
+        inp_s0 = _build_b1_model_input(data_proxy, xt_v, xt_a, txt_emb, t_test, device)
+        vs0_v, vs0_a = data_proxy.process_output(model(*inp_s0))
+        x0_hat_det_v = xt_v - t_test * vs0_v.float()
+        x0_hat_det_a = xt_a - t_test * vs0_a.float()
+
+    # Re-noise detached x0_hat to t_eval=0.45 for Critic update + DMD2 score diff
+    t_eval = 0.45
+    eps_v = torch.randn_like(x0_hat_det_v) if rank == 0 else None
+    eps_a = torch.randn_like(x0_hat_det_a) if rank == 0 else None
+    eps_v = _broadcast_tensor(eps_v, device, torch.float32)
+    eps_a = _broadcast_tensor(eps_a, device, torch.float32)
+    x_eval_v = (1.0 - t_eval) * x0_hat_det_v + t_eval * eps_v
+    x_eval_a = (1.0 - t_eval) * x0_hat_det_a + t_eval * eps_a
+
+    # (b) Critic denoising update on x_eval (Critic graph freed immediately after backward!)
+    ctrl.set_trainable_modes(["critic"])
+    ctrl.set_mode("critic")
+    opt_critic.zero_grad(set_to_none=True)
+    inp_c = _build_b1_model_input(data_proxy, x_eval_v, x_eval_a, txt_emb, t_eval, device)
+    vc_v, vc_a = data_proxy.process_output(model(*inp_c))
+    critic_loss, critic_info = flow_ode_warmstart_loss(vc_v, vc_a, x0_hat_det_v, eps_v, x0_hat_det_a, eps_a)
+    critic_loss.backward()
+    c_gnorm, _ = _sync_lora_grads("critic")
+    torch.nn.utils.clip_grad_norm_(ctrl.adapter_parameters("critic"), 1.0)
+    opt_critic.step()
+    opt_critic.zero_grad(set_to_none=True)
+
+    # (c) Real Teacher (mode="off", CFG=5.0/7.0) & Fake Critic (mode="critic") no-grad score difference
+    # NOTE: build each data_proxy input IMMEDIATELY before its paired process_output() call!
+    with torch.no_grad():
+        ctrl.set_mode("off")
+        inp_rc = _build_b1_model_input(data_proxy, x_eval_v, x_eval_a, txt_emb, t_eval, device)
+        vrc_v, vrc_a = data_proxy.process_output(model(*inp_rc))
+
+        ctrl.set_mode("critic")
+        v_fake_v, v_fake_a = data_proxy.process_output(model(*inp_rc))
+
+        ctrl.set_mode("off")
+        inp_ru = _build_b1_model_input(data_proxy, x_eval_v, x_eval_a, null_emb, t_eval, device)
+        vru_v, vru_a = data_proxy.process_output(model(*inp_ru))
+
+        v_real_v = vru_v + 5.0 * (vrc_v - vru_v)
+        v_real_a = vru_a + 7.0 * (vrc_a - vru_a)
+
+    # (d) Student forward with grad + DMD2 backward
     ctrl.set_trainable_modes(["student_high"])
     ctrl.set_mode("student_high")
     opt_student.zero_grad(set_to_none=True)
@@ -307,44 +354,6 @@ def main() -> None:
     vs_v, vs_a = data_proxy.process_output(model(*inp_s))
     x0_hat_v = xt_v - t_test * vs_v.float()
     x0_hat_a = xt_a - t_test * vs_a.float()
-
-    # Re-noise detached x0_hat to t_eval=0.45 for Critic update + DMD2 score diff
-    t_eval = 0.45
-    eps_v = torch.randn_like(x0_hat_v) if rank == 0 else None
-    eps_a = torch.randn_like(x0_hat_a) if rank == 0 else None
-    eps_v = _broadcast_tensor(eps_v, device, torch.float32)
-    eps_a = _broadcast_tensor(eps_a, device, torch.float32)
-    x_eval_v = (1.0 - t_eval) * x0_hat_v.detach() + t_eval * eps_v
-    x_eval_a = (1.0 - t_eval) * x0_hat_a.detach() + t_eval * eps_a
-
-    # (a) Critic denoising update on x_eval
-    ctrl.set_trainable_modes(["critic"])
-    ctrl.set_mode("critic")
-    opt_critic.zero_grad(set_to_none=True)
-    inp_c = _build_b1_model_input(data_proxy, x_eval_v, x_eval_a, txt_emb, t_eval, device)
-    vc_v, vc_a = data_proxy.process_output(model(*inp_c))
-    critic_loss, critic_info = flow_ode_warmstart_loss(vc_v, vc_a, x0_hat_v.detach(), eps_v, x0_hat_a.detach(), eps_a)
-    critic_loss.backward()
-    c_gnorm, _ = _sync_lora_grads("critic")
-    torch.nn.utils.clip_grad_norm_(ctrl.adapter_parameters("critic"), 1.0)
-    opt_critic.step()
-
-    # (b) Real Teacher (mode="off", CFG=5.0/7.0) & Fake Critic (mode="critic") no-grad score difference
-    with torch.no_grad():
-        ctrl.set_mode("off")
-        inp_rc = _build_b1_model_input(data_proxy, x_eval_v, x_eval_a, txt_emb, t_eval, device)
-        inp_ru = _build_b1_model_input(data_proxy, x_eval_v, x_eval_a, null_emb, t_eval, device)
-        vrc_v, vrc_a = data_proxy.process_output(model(*inp_rc))
-        vru_v, vru_a = data_proxy.process_output(model(*inp_ru))
-        v_real_v = vru_v + 5.0 * (vrc_v - vru_v)
-        v_real_a = vru_a + 7.0 * (vrc_a - vru_a)
-
-        ctrl.set_mode("critic")
-        v_fake_v, v_fake_a = data_proxy.process_output(model(*inp_rc))
-
-    # (c) Student DMD2 backward
-    ctrl.set_trainable_modes(["student_high"])
-    ctrl.set_mode("student_high")
     dmd_loss, dmd_info = dmd2_surrogate_loss(x0_hat_v, x0_hat_a, v_real_v, v_fake_v, v_real_a, v_fake_a)
     dmd_loss.backward()
     s_gnorm, _ = _sync_lora_grads("student_high")

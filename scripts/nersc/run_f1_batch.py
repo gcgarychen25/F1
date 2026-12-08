@@ -565,6 +565,8 @@ def main() -> None:
     shim._forward_magi2_refiner = Magi2InferenceEngine._forward_magi2_refiner.__get__(shim)
     shim.evaluate_magi2_refiner_with_latent = Magi2InferenceEngine.evaluate_magi2_refiner_with_latent.__get__(shim)
 
+    default_window_attn_cfg = dict(refiner_proxy.window_attn_config)
+
     for arm, e, base_lat_path in stage3_queue:
         arm_name = arm["name"]
         sid = e["sample_id"]
@@ -580,7 +582,9 @@ def main() -> None:
         if int(done_t.item()) == 1:
             continue
 
-        # Optional Refiner radius override
+        # Reset Refiner window radius to default, then apply optional per-arm override
+        refiner_proxy.window_attn_config.clear()
+        refiner_proxy.window_attn_config.update(default_window_attn_cfg)
         ref_rad_str = str(arm.get("refiner_radius", "")).strip()
         if ref_rad_str:
             rt, rh, rw = [int(x) for x in ref_rad_str.split(",")]

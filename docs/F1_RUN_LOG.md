@@ -73,5 +73,20 @@
   2. **`shift=7.0` Late-CFG Schedule Discovery:** Under MAGI-2's flow shift (`t_shifted = 7u/(1+6u)*1000`), `cfg_drop_t = 350` only drops the last `3/50` steps (`286.7 s → 279.3 s`, `~2.5 s` saved per dropped step, AND improved parity across every metric!). Dropping the last `20% / 30% / 40%` of steps corresponds to **`cfg_drop_t = 636 / 750 / 824`** → calibrate `W1-T3` to **`cfg_drop_t = 750`**.
 - **Receipts:** `output/w1-t4a/{eval_summary.json, eval_*.json, avsync_*.json, batch_profile_*.json}`.
 
+## 2026-12-08 — 114B Shared-Base Multi-LoRA & Phased-DMD2 Training Smoke Gate Passed (`Job 62853449`, `8× A100-80GB`)
+
+- **Job:** `62853449` (`nid008329`, `nid200289`, `2 nodes × 4× A100-80GB`, `qos=interactive`, runtime `6m27s`, `~0.21` GPU node-hrs = `0.86` A100-hrs, exit code `0`).
+- **Architecture & Engineering Verified Live (`f1/training/shared_base_lora.py`, `scripts/nersc/smoke_train_f1_lora.py`, `f1/training/train_base_distill.py`):**
+  - Single frozen 114B MoE Base DiT (`24.4B` local params/rank) + **`376` LoRA-wrapped modules (`r=128`)** across `PreAdapter`, `PostAdapter`, all 40 `TransformerLayer` attention/MLP/shared-expert projections, and all 36 `CoreMultiHeadMoE` routers (`r=32`).
+  - All 3 switchable FP32 adapter banks (`student_high`, `student_low`, `critic`) occupy **`361.1M` params/bank = `4.13 GB` FP32 total** (`O(1)` in-place mode switching).
+  - Exact autograd across `CP=8` Ulysses, `EP=8` (`has_real_moe_heads=False` dummy ranks 6–7 kept lockstep via `x_heads * 0.0`), exact recomputed 256-expert `SWIGLU7` MoE backward, differentiable `MHCHandler` (`torch`), and per-layer activation checkpointing (`use_reentrant=False`).
+- **Measured Gate Results:**
+  - **Zero-Init Identity:** `cos_video = 0.999805`, `cos_audio = 0.999959` (`max_diff_v = 0.706` vs `repeat_off_v = 0.627` pure BF16 top-k routing tie variance).
+  - **5-Step ODE Warm-Start (`W1-T6`) Overfit Gate:** `loss_total`: `0.5284 → 0.3970 → 0.2848 → 0.1875 → 0.1270` (**`-76.0%` drop**, `ode_loss_drop_ratio = 0.2404`; video `0.0514 → 0.0292`, audio `0.3180 → 0.0652`); **`752/752` LoRA tensors** receive clean bounded gradients (`grad_norm = 0.0454 → 0.0323`).
+  - **Measured ODE Warm-Start Throughput:** **`25.43 s/step`** warm (`fwd = 3.34 s`, `bwd = 21.81 s`, `opt+allreduce = 0.27 s`) at **`62.26 GB / 80 GB` peak VRAM**.
+  - **Full 3-Model Phased-DMD2 + Critic (`W2-T1`) Gate:** Critic update (`loss = 1.8858`, `gnorm = 0.0223`) → Real Teacher (`off`, CFG `5.0/7.0`) vs Fake Critic score difference → Student DMD2 backward (`dmd2_loss = 2.1590`, `student_gnorm = 0.0521`) in **`70.15 s/step`** at **`70.68 GB / 80 GB` peak VRAM** (`~9.3 GB` headroom, zero CPU offloading!).
+- **Receipt:** `output/w1-t6-smoke/smoke_train_report_62853449.json`.
+
+
 
 
