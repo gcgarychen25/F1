@@ -115,42 +115,130 @@ class _DifferentiableMHMoEFwd(torch.autograd.Function):
         dx_flat = torch.zeros_like(x_flat, dtype=torch.float32)
         dprobs = torch.zeros_like(probs, dtype=torch.float32)
 
-        offsets_cpu = expert_offsets.detach().cpu().tolist()
-        num_e = len(offsets_cpu) - 1
+        if gather_ids.numel() == 0:
+            return (
+                dx_flat.to(x_heads.dtype).view(S, H, D),
+                dprobs.to(probs.dtype),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+            )
+
         compute_dtype = W_gate.dtype
+        use_grouped_mm = (
+            x_heads.is_cuda
+            and hasattr(torch, "_grouped_mm")
+            and compute_dtype in (torch.bfloat16, torch.float16)
+            and W_gate.ndim == 3
+            and W_gate.shape[0] == (expert_offsets.numel() - 1)
+        )
 
-        for e in range(num_e):
-            start = int(offsets_cpu[e])
-            end = int(offsets_cpu[e + 1])
-            if end <= start:
-                continue
-            tok_ids = gather_ids[start:end].long()
-            p_e = probs[start:end].float()  # (n,)
-            x_e = x_flat.index_select(0, tok_ids).to(compute_dtype)  # (n, D)
-            go_e = go_flat.index_select(0, tok_ids).to(compute_dtype)  # (n, D)
+        if use_grouped_mm:
+            # Fast chunked CUTLASS grouped GEMM path (W1-T5b): chunks of 64 experts keep
+            # temporary SWIGLU7 buffers <1.5 GiB while cutting 512-iter loop -> 8 grouped calls!
+            CHUNK_E = 64
+            offsets_cpu = expert_offsets.detach().cpu().tolist()
+            num_e = len(offsets_cpu) - 1
+            for e0 in range(0, num_e, CHUNK_E):
+                e1 = min(e0 + CHUNK_E, num_e)
+                t0 = int(offsets_cpu[e0])
+                t1 = int(offsets_cpu[e1])
+                if t1 <= t0:
+                    continue
+                offs_c = (expert_offsets[e0 + 1 : e1 + 1] - t0).to(torch.int32).contiguous()
+                tok_c = gather_ids[t0:t1].long()
+                p_c = probs[t0:t1].float()
+                x_c = x_flat.index_select(0, tok_c).to(compute_dtype).contiguous()
+                go_c = go_flat.index_select(0, tok_c).to(compute_dtype).contiguous()
 
-            wg = W_gate[e]  # (D, E_dim)
-            wu = W_up[e]    # (D, E_dim)
-            wd = W_down[e]  # (E_dim, D)
+                wg_c = W_gate[e0:e1]
+                wu_c = W_up[e0:e1]
+                wd_c = W_down[e0:e1]
 
-            gate_pre = torch.matmul(x_e, wg)
-            up_pre = torch.matmul(x_e, wu)
+                gate_pre = torch._grouped_mm(x_c, wg_c, offs=offs_c, out_dtype=compute_dtype)
+                up_pre = torch._grouped_mm(x_c, wu_c, offs=offs_c, out_dtype=compute_dtype)
+                del x_c
 
-            # Recompute forward y_e for exact dprobs = <go_e, y_e>
-            g_c = gate_pre.float().clamp(max=SWIGLU7_LIMIT)
-            u_c = up_pre.float().clamp(min=-SWIGLU7_LIMIT, max=SWIGLU7_LIMIT)
-            h_e = (g_c * torch.sigmoid(SWIGLU7_ALPHA * g_c) * (u_c + SWIGLU7_BIAS)).to(compute_dtype)
-            y_e = torch.matmul(h_e, wd)
-            dprobs[start:end] = (go_e.float() * y_e.float()).sum(dim=-1)
+                g_f = gate_pre.float()
+                u_f = up_pre.float()
+                del gate_pre, up_pre
+                g_mask = g_f <= SWIGLU7_LIMIT
+                u_mask = (u_f >= -SWIGLU7_LIMIT) & (u_f <= SWIGLU7_LIMIT)
+                g_c = g_f.clamp(max=SWIGLU7_LIMIT)
+                u_c = u_f.clamp(min=-SWIGLU7_LIMIT, max=SWIGLU7_LIMIT)
+                del g_f, u_f
 
-            # Backward into hidden -> gate/up -> x_e
-            dy_e = (go_e.float() * p_e.unsqueeze(-1)).to(compute_dtype)
-            dh_e = torch.matmul(dy_e, wd.transpose(0, 1))
-            _, dgate_e, dup_e = swiglu7_fwd_bwd(gate_pre, up_pre, dh_e)
-            dx_e = torch.matmul(dgate_e.to(compute_dtype), wg.transpose(0, 1)).float() + torch.matmul(
-                dup_e.to(compute_dtype), wu.transpose(0, 1)
-            ).float()
-            dx_flat.index_add_(0, tok_ids, dx_e)
+                sig = torch.sigmoid(SWIGLU7_ALPHA * g_c)
+                swish = g_c * sig
+                up_shifted = u_c + SWIGLU7_BIAS
+                h_c = (swish * up_shifted).to(compute_dtype)
+
+                # Recompute forward y_c for exact dprobs = <go_c, y_c>
+                y_c = torch._grouped_mm(h_c, wd_c, offs=offs_c, out_dtype=compute_dtype)
+                del h_c
+                dprobs[t0:t1] = (go_c.float() * y_c.float()).sum(dim=-1)
+                del y_c
+
+                # Backward into hidden -> SWIGLU7 -> gate/up -> x_c
+                dy_c = (go_c.float() * p_c.unsqueeze(-1)).to(compute_dtype)
+                del go_c, p_c
+                dh_c = torch._grouped_mm(dy_c, wd_c.transpose(1, 2), offs=offs_c, out_dtype=compute_dtype).float()
+                del dy_c
+
+                dswish_dg = sig * (1.0 + SWIGLU7_ALPHA * g_c * (1.0 - sig))
+                dgate_c = torch.where(g_mask, dh_c * up_shifted * dswish_dg, 0.0).to(compute_dtype)
+                dup_c = torch.where(u_mask, dh_c * swish, 0.0).to(compute_dtype)
+                del dh_c, g_c, u_c, sig, swish, up_shifted, dswish_dg, g_mask, u_mask
+
+                dx_c = torch._grouped_mm(
+                    dgate_c, wg_c.transpose(1, 2), offs=offs_c, out_dtype=compute_dtype
+                ).float()
+                del dgate_c
+                dx_c.add_(
+                    torch._grouped_mm(dup_c, wu_c.transpose(1, 2), offs=offs_c, out_dtype=compute_dtype).float()
+                )
+                del dup_c
+                dx_flat.index_add_(0, tok_c, dx_c)
+                del dx_c, tok_c
+        else:
+            offsets_cpu = expert_offsets.detach().cpu().tolist()
+            num_e = len(offsets_cpu) - 1
+
+            for e in range(num_e):
+                start = int(offsets_cpu[e])
+                end = int(offsets_cpu[e + 1])
+                if end <= start:
+                    continue
+                tok_ids = gather_ids[start:end].long()
+                p_e = probs[start:end].float()  # (n,)
+                x_e = x_flat.index_select(0, tok_ids).to(compute_dtype)  # (n, D)
+                go_e = go_flat.index_select(0, tok_ids).to(compute_dtype)  # (n, D)
+
+                wg = W_gate[e]  # (D, E_dim)
+                wu = W_up[e]    # (D, E_dim)
+                wd = W_down[e]  # (E_dim, D)
+
+                gate_pre = torch.matmul(x_e, wg)
+                up_pre = torch.matmul(x_e, wu)
+
+                # Recompute forward y_e for exact dprobs = <go_e, y_e>
+                g_c = gate_pre.float().clamp(max=SWIGLU7_LIMIT)
+                u_c = up_pre.float().clamp(min=-SWIGLU7_LIMIT, max=SWIGLU7_LIMIT)
+                h_e = (g_c * torch.sigmoid(SWIGLU7_ALPHA * g_c) * (u_c + SWIGLU7_BIAS)).to(compute_dtype)
+                y_e = torch.matmul(h_e, wd)
+                dprobs[start:end] = (go_e.float() * y_e.float()).sum(dim=-1)
+
+                # Backward into hidden -> gate/up -> x_e
+                dy_e = (go_e.float() * p_e.unsqueeze(-1)).to(compute_dtype)
+                dh_e = torch.matmul(dy_e, wd.transpose(0, 1))
+                _, dgate_e, dup_e = swiglu7_fwd_bwd(gate_pre, up_pre, dh_e)
+                dx_e = torch.matmul(dgate_e.to(compute_dtype), wg.transpose(0, 1)).float() + torch.matmul(
+                    dup_e.to(compute_dtype), wu.transpose(0, 1)
+                ).float()
+                dx_flat.index_add_(0, tok_ids, dx_e)
 
         return (
             dx_flat.to(x_heads.dtype).view(S, H, D),

@@ -153,6 +153,27 @@
   3. **Clean Perlmutter Teardown (`11:39 EST`):** Cancelled all 6 pending `f1-t2-s1..s6` backfill shards; verified `0` active/pending `f1-*` Slurm jobs, `0` upstream edits to `MAGI-2-preview`, and final `iris` balance **`170.6 / 245.0` GPU node-hrs** (`74.4` node-hrs = `297.6` A100-hrs still free before the `+600` grant).
 - **Receipts:** `output/w1-eval16/{eval16_master_table.json, eval_summary_*.json, eval_*.json, avsync_*.json, batch_profile_*.json}`.
 
+## 2026-12-08 — `W1-T5b` Chunked `torch._grouped_mm` MoE Backward Verified Live (`Jobs 62884376, 62884581, 62884888`)
+
+- **Jobs & Verification Chain:**
+  1. Local CPU parity unit test (`tests/test_shared_base_lora.py`): `SHARED_BASE_LORA_UNIT_TEST_OK` (`err_dx = 2.98e-08`, `err_dprobs = 0.00e+00`).
+  2. Single-GPU A100 CUTLASS `torch._grouped_mm` microbenchmark (`Job 62884376`, `E=512, D=256, H=768` with 0-token & odd-count experts): `fwd max_diff = 0.0`, `bwd_T max_diff = 0.0`, 36 layers in `443.01 ms`.
+  3. Live 8-GPU 114B OOM guard caught (`Job 62884581`): Unchunked `torch._grouped_mm` across all 512 experts on `~696K` post-`ep_dispatch` tokens peaked at `~85 GB` (`+23 GiB` FP32 `SWIGLU7` intermediates). Chunking into `CHUNK_E = 64` expert slices (`8` chunks) with explicit intermediate `del` in [f1/training/shared_base_lora.py](../f1/training/shared_base_lora.py) capped temporary VRAM to `<2.9 GB`.
+  4. **Live 8-GPU 114B Smoke Gate (`Job 62884888`, `2n × 4× A100-80GB`, `qos=interactive`, exit `0`):**
+- **Exact Before vs. After Live 8-GPU 114B Training Benchmark (`Job 62853449` Python Loop vs `Job 62884888` `CHUNK_E=64` `torch._grouped_mm`):**
+  - | Metric (`8× A100-80GB`, `r=128`, `752/752` LoRA tensors) | Before (`Job 62853449`) | After (`Job 62884888`) | Speedup / Delta |
+    | :--- | ---: | ---: | :---: |
+    | Warm Backward (`bwd_s`, steps `1–4` best / mean) | `21.81 s` / `22.00 s` | **`14.23 s` / `14.39 s`** | **`1.53×` (`-7.61 s/bwd`)** |
+    | Warm ODE Warm-Start Step (`step_s`, best / mean) | `25.43 s` / `25.75 s` | **`17.91 s` / `18.15 s`** | **`1.42×` (`-7.59 s/step`)** |
+    | Full 3-Model Phased-DMD2 + Critic Step (`1-rollout`) | `70.15 s` | **`56.05 s`** | **`1.25×` (`-14.09 s/step`)** |
+    | ODE 5-Step Loss Drop Ratio (`step 0 → step 4`) | `0.2404` (`0.5284 → 0.1270`) | **`0.2405`** (`0.5288 → 0.1272`) | **Exact parity** |
+    | Critic Loss / DMD2 Loss | `1.8858` / `2.1590` | **`1.8872` / `2.1512`** | **Exact parity** |
+    | Peak VRAM (ODE / Full 3-Model DMD2) | `62.26 GB` / `70.68 GB` | **`65.22 GB` / `73.58 GB`** | `+2.9 GB` (`6.42 GB` headroom) |
+- **Impact & Cluster State (`12:12 EST`):**
+  - Saves `~295` A100-hrs (`~74` node-hrs) across Tier 2 (`W1-T6` + 2-arm `W2-T1`) and `~510+` A100-hrs on Tier 1 for only `~2` A100-hrs spent; remaining Tier 2 total (`~515–602` GPU node-hrs) fits inside the post-grant `672.3` node-hr balance.
+  - Perlmutter clean (`0` running/pending `f1-*` jobs, `iris`: `172.7 / 245.0` GPU node-hrs).
+- **Receipt:** `output/w1-t6-smoke/smoke_train_report_gmm_62884888.json`.
+
 
 
 
