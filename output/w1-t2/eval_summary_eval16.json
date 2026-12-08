@@ -1,0 +1,23 @@
+{
+  "fair_baseline": {
+    "num_samples": 16,
+    "timing_mean_s": {
+      "base": 587.93,
+      "refiner": 113.84,
+      "vae": 4.47,
+      "total": 713.07
+    },
+    "summary_mean": {
+      "audio_metrics.audio_rms": 0.01922,
+      "audio_metrics.av_onset_motion_corr": 0.05098,
+      "audio_metrics.stereo_lr_ratio": 1.04674,
+      "motion_mean": 0.01696,
+      "public_metrics.clip_text_video_alignment": 0.26421,
+      "public_metrics.vabench_clap_text_audio_alignment": 0.29413,
+      "public_metrics.vbench_clip_background_consistency": 0.94605,
+      "public_metrics.vbench_dino_subject_consistency": 0.88155,
+      "public_metrics.vbench_temporal_flickering": 0.98304,
+      "sharpness_laplacian": 0.00126
+    }
+  }
+}

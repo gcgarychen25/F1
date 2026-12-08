@@ -122,6 +122,22 @@
   3. **Next (`f1_eval16` 16-Prompt Public Scaling):** Complete the remaining 12 clips of `W1-T2` Fair Baseline (`Job 62867984`), then scale `t3_dense50_tc012_cfg750_rad111` (dense training-free strong baseline), `f1_ap79_tc012_cfg750_rad111` (stacked Audio-Preserving sparse + TeaCache + Late-CFG + Refiner `(1,1,1)`), and `f1_naive79_tc012_cfg750_rad111` (matched naive-video sparse ablation) across all 16 prompts of `f1_eval16.json`.
 - **Receipts:** `output/w1-t3/{eval_summary_vs_steps100.json, eval_*.json, avsync_*.json, batch_profile_62860834.json}`.
 
+## 2026-12-08 — `W1-T2` 16-Prompt Public Fair Baseline Locked & Scored (`Jobs 62867984, 62875991`)
+
+- **Jobs:** Generation `62867984` (`2n × 4× A100-80GB`, `qos=interactive`, exit `0`, 16/16 1080p stereo clips across `prompts/f1_eval16.json`: `4 VBench + 4 VBench-2.0 + 4 VABench Speech/EventSync + 4 VABench Acoustics/Music`), Scoring `62875991` (`1× A100-80GB`, `qos=debug`, exit `0`).
+- **Measured 16-Prompt Fair System Baseline (`100` Base steps + `5` Refiner steps `(2,2,2)` + Stage 0.5 `fla` `0.39 s` + 8-GPU bit-exact `TurboVAED` `4.47 s`):**
+  - **Steady-State Latency:** Warm Base DiT **`574.5 s`** (`587.9 s` incl. cold JIT), Warm Refiner **`102.5 s`** (`113.8 s` incl. cold JIT), 8-GPU `TurboVAED` **`4.47 s`**, Warm E2E **`~688 s` (`11.5 min`)** (`1.51×` faster than `1,039 s` warm Stock Baseline).
+  - **Public Benchmark Anchor (`N = 16`):**
+    - `VBench DINO Subject Consistency`: **`0.8816`**
+    - `VBench CLIP Background Consistency`: **`0.9461`**
+    - `VBench Temporal Flickering`: **`0.9830`**
+    - `CLIP-L Text-Video Alignment`: **`0.2642`**
+    - `VABench CLAP Text-Audio Alignment`: **`0.2941`**
+    - `VABench Synchformer DeSync`: **`0.756 s`** all-16 (`0.563 s` on the 8 dedicated VABench AV-sync prompts)
+    - `VABench SyncNet2` (`3` talking faces: `eval_050, 051, 053`): **`LSE-C = 3.409`**, **`LSE-D = 7.548`** (`eval_050`: `LSE-C = 3.55, offset = -1.0 f`; `eval_051`: `LSE-C = 3.20, offset = -2.0 f`).
+- **Receipts:** `output/w1-t2/{eval_summary_eval16.json, eval_fair_baseline.json, avsync_fair_baseline.json, batch_profile_62867984.json}`.
+
+
 
 
 

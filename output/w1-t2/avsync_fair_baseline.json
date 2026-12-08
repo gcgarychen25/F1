@@ -1,0 +1,42 @@
+{
+  "cand_dir": "$PSCRATCH/f1/outputs/w1_t2_fair100/fair_baseline",
+  "num_scored": 16,
+  "mean_synchformer_desync_s": 0.75625,
+  "per_sample_desync_s": {
+    "eval_000": 0.0,
+    "eval_001": 0.9,
+    "eval_002": 0.0,
+    "eval_003": 0.6,
+    "eval_025": 1.8,
+    "eval_026": 1.8,
+    "eval_027": 2.0,
+    "eval_028": 0.5,
+    "eval_050": 0.2,
+    "eval_051": 0.6,
+    "eval_052": 1.5,
+    "eval_053": 0.0,
+    "eval_075": 0.2,
+    "eval_076": 0.4,
+    "eval_077": 0.6,
+    "eval_078": 1.0
+  },
+  "syncnet2_mean_lse_c": 3.4089,
+  "syncnet2_mean_lse_d": 7.5479,
+  "per_sample_syncnet2": {
+    "eval_050": {
+      "lse_c_conf": 3.5487,
+      "lse_d_dist": 6.6461,
+      "av_offset_frames": -1.0
+    },
+    "eval_051": {
+      "lse_c_conf": 3.2044,
+      "lse_d_dist": 5.4162,
+      "av_offset_frames": -2.0
+    },
+    "eval_053": {
+      "lse_c_conf": 3.4737,
+      "lse_d_dist": 10.5814,
+      "av_offset_frames": 7.0
+    }
+  }
+}
