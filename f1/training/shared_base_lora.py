@@ -465,13 +465,18 @@ class GroupedLoRALinear(nn.Module):
     def forward(
         self,
         input: torch.Tensor,
+        output_dtype: Optional[torch.dtype] = None,
         modality_dispatcher: Any = None,
         gather_ids: Optional[torch.Tensor] = None,
     ) -> torch.Tensor:
-        if modality_dispatcher is not None or gather_ids is not None:
-            base_out = self.base(input, modality_dispatcher=modality_dispatcher, gather_ids=gather_ids)
-        else:
-            base_out = self.base(input)
+        kw: dict[str, Any] = {}
+        if output_dtype is not None:
+            kw["output_dtype"] = output_dtype
+        if modality_dispatcher is not None:
+            kw["modality_dispatcher"] = modality_dispatcher
+        if gather_ids is not None:
+            kw["gather_ids"] = gather_ids
+        base_out = self.base(input, **kw) if kw else self.base(input)
 
         mode = self.state.mode
         if mode == "off" or mode not in self.lora_A:
@@ -602,6 +607,78 @@ class SharedBaseLoRAController:
             if ".lora_A." in name or ".lora_B." in name:
                 out[name] = p.detach().cpu()
         return out
+
+    def save_adapters_distributed(
+        self,
+        path: Any,
+        extra_rank0: Optional[dict[str, Any]] = None,
+    ) -> None:
+        """Save replicated LoRA banks + per-EP-rank router LoRA banks into one portable .pt file."""
+        from pathlib import Path
+
+        sd = self.state_dict_adapters()
+        replicated_sd = {k: v for k, v in sd.items() if "f1_router_lora" not in k}
+        router_sd = {k: v for k, v in sd.items() if "f1_router_lora" in k}
+
+        if dist.is_available() and dist.is_initialized() and dist.get_world_size() > 1:
+            rank = dist.get_rank()
+            world = dist.get_world_size()
+            gathered: Optional[list[dict[str, torch.Tensor]]] = [None] * world if rank == 0 else None  # type: ignore[list-item]
+            dist.gather_object(router_sd, gathered, dst=0)
+            if rank == 0:
+                assert gathered is not None
+                save_obj: dict[str, Any] = dict(replicated_sd)
+                if any(bool(d) for d in gathered):
+                    save_obj["__f1_ep_router_lora__"] = {r: d for r, d in enumerate(gathered)}
+                if extra_rank0:
+                    save_obj.update(extra_rank0)
+                out_p = Path(path)
+                tmp_p = out_p.with_suffix(".tmp")
+                torch.save(save_obj, tmp_p)
+                os.replace(tmp_p, out_p)
+            dist.barrier()
+        else:
+            save_obj = dict(replicated_sd)
+            if router_sd:
+                save_obj["__f1_ep_router_lora__"] = {0: router_sd}
+            if extra_rank0:
+                save_obj.update(extra_rank0)
+            out_p = Path(path)
+            tmp_p = out_p.with_suffix(".tmp")
+            torch.save(save_obj, tmp_p)
+            os.replace(tmp_p, out_p)
+
+    def load_adapters_distributed(
+        self,
+        path: Any,
+        gan_head: Optional[nn.Module] = None,
+    ) -> dict[str, Any]:
+        """Load replicated LoRA banks + this rank's EP-sharded router LoRA slice (+ optional GAN head)."""
+        raw = torch.load(path, map_location="cpu", weights_only=False)
+        assert isinstance(raw, dict), f"Expected dict checkpoint at {path}"
+        sd = dict(raw)
+        gan_sd = sd.pop("__f1_gan_head__", None)
+        ep_router_all = sd.pop("__f1_ep_router_lora__", None)
+
+        rank = dist.get_rank() if (dist.is_available() and dist.is_initialized()) else 0
+        router_loaded = 0
+        if isinstance(ep_router_all, dict):
+            my_router = ep_router_all.get(rank) or ep_router_all.get(str(rank))
+            if isinstance(my_router, dict):
+                sd.update(my_router)
+                router_loaded = len(my_router)
+
+        missing, unexpected = self.model.load_state_dict(sd, strict=False)
+        gan_loaded = False
+        if gan_head is not None and isinstance(gan_sd, dict):
+            gan_head.load_state_dict(gan_sd, strict=True)
+            gan_loaded = True
+        return {
+            "loaded_keys": len(sd),
+            "router_keys": router_loaded,
+            "unexpected_keys": len(unexpected),
+            "gan_loaded": gan_loaded,
+        }
 
 
 def install_magi2_training_autograd_patches(model: nn.Module, enable_grad_ckpt: bool = True) -> None:

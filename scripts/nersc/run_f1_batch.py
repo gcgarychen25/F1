@@ -40,6 +40,8 @@ if str(REPO_DIR) not in sys.path:
     sys.path.insert(0, str(REPO_DIR))
 if str(BASE_DIR / "scripts") not in sys.path:
     sys.path.insert(0, str(BASE_DIR / "scripts"))
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
 
 
 def _sync() -> None:
@@ -266,6 +268,124 @@ def _sample_batch_packed(
     return latents, audio_latents, mid_vs, mid_as, mid_t_val, stats
 
 
+def _sample_batch_distilled_cfg_free(
+    *,
+    base_model: torch.nn.Module,
+    data_proxy: Any,
+    base_lora_ctrl: Any,
+    init_vs: list[torch.Tensor],
+    init_as: list[torch.Tensor],
+    txt_feats: list[torch.Tensor],
+    steps: int,
+    shift: float,
+    solver: str,
+    device: torch.device,
+) -> tuple[list[torch.Tensor], list[torch.Tensor], list[torch.Tensor], list[torch.Tensor], float, dict[str, Any]]:
+    """True CFG=1 (B=P, NO uncond pass!) phased Student rollout for F1 distilled Base DiT."""
+    from inference.pipeline.preview_data_proxy import ModelInput
+    from inference.pipeline.sampler import FlowUniPCMultistepScheduler
+
+    P = len(init_vs)
+    latents = [v.clone() for v in init_vs]
+    audio_latents = [a.clone() for a in init_as]
+    _, _, video_t, video_h, video_w = latents[0].shape
+    audio_t = audio_latents[0].shape[1]
+
+    use_euler = (solver == "euler") or (solver == "auto" and steps <= 16)
+    if use_euler:
+        t_norms_list = [1.0 - k / float(steps) for k in range(steps)]
+        t_next_list = [1.0 - (k + 1) / float(steps) for k in range(steps)]
+        v_scheds = a_scheds = t_sched_list = None
+    else:
+        v_scheds = [FlowUniPCMultistepScheduler() for _ in range(P)]
+        a_scheds = [FlowUniPCMultistepScheduler() for _ in range(P)]
+        for i in range(P):
+            v_scheds[i].set_timesteps(steps, device=device, shift=shift)
+            a_scheds[i].set_timesteps(steps, device=device, shift=shift)
+        t_sched_list = v_scheds[0].timesteps
+        t_norms_list = [float(t.item()) / 1000.0 for t in t_sched_list]
+        t_next_list = t_norms_list[1:] + [0.0]
+
+    mid_step_idx = min(range(steps), key=lambda k: abs(t_norms_list[k] - 0.5))
+    mid_t_val = float(t_norms_list[mid_step_idx])
+    mid_vs: list[torch.Tensor] = [torch.empty(0) for _ in range(P)]
+    mid_as: list[torch.Tensor] = [torch.empty(0) for _ in range(P)]
+
+    txt_b_cond, txt_len_cond = _pad_txt_batch(txt_feats)
+    aud_len_cond = torch.full((P,), audio_t, device=device, dtype=torch.int64)
+    ref_a_cond = torch.zeros((P, 0, 64), device=device, dtype=torch.float32)
+    ref_al_cond = torch.zeros((P,), device=device, dtype=torch.int64)
+    ref_vl_cond = torch.zeros((P,), device=device, dtype=torch.int64)
+
+    high_steps = 0
+    low_steps = 0
+    for idx in range(steps):
+        if idx == mid_step_idx:
+            for i in range(P):
+                mid_vs[i] = latents[i].detach().clone()
+                mid_as[i] = audio_latents[i].detach().clone()
+
+        t_norm_s = float(t_norms_list[idx])
+        if base_lora_ctrl is not None:
+            if t_norm_s >= 0.5:
+                base_lora_ctrl.set_mode("student_high")
+                high_steps += 1
+            else:
+                base_lora_ctrl.set_mode("student_low")
+                low_steps += 1
+
+        x_v = torch.cat(latents, dim=0)
+        x_a = torch.cat(audio_latents, dim=0)
+        t_b = torch.full((P,), t_norm_s, device=device, dtype=torch.float32)
+        ptv = t_b.view(P, 1, 1, 1, 1).expand(P, 1, video_t, video_h, video_w).clone()
+        pta = t_b.view(P, 1, 1).expand(P, audio_t, 1).clone()
+        mi = ModelInput(
+            x_t=x_v,
+            audio_x_t=x_a,
+            audio_feat_len=aud_len_cond,
+            txt_feat=txt_b_cond,
+            txt_feat_len=txt_len_cond,
+            t=t_b,
+            per_token_video_t=ptv,
+            per_token_audio_t=pta,
+            ref_audio_feat=ref_a_cond,
+            ref_audio_feat_len=ref_al_cond,
+            ref_video_feat=torch.empty_like(x_v),
+            ref_video_feat_len=ref_vl_cond,
+            ref_image_feat=None,
+            ref_image_feat_len=None,
+            ref_image_special_token_embedding=None,
+        )
+        proc = data_proxy.process_input(mi)
+        pred_v, pred_a = data_proxy.process_output(base_model(*proc))
+        if use_euler:
+            dt_k = t_norm_s - float(t_next_list[idx])
+            for i in range(P):
+                latents[i] = latents[i] - dt_k * pred_v[i : i + 1].float()
+                audio_latents[i] = audio_latents[i] - dt_k * pred_a[i : i + 1].float()
+        else:
+            assert v_scheds is not None and a_scheds is not None and t_sched_list is not None
+            t_cur = t_sched_list[idx]
+            for i in range(P):
+                if pred_v.numel() > 0:
+                    latents[i] = v_scheds[i].step(pred_v[i : i + 1], t_cur, latents[i], return_dict=False)[0]
+                if pred_a.numel() > 0:
+                    audio_latents[i] = a_scheds[i].step(pred_a[i : i + 1], t_cur, audio_latents[i], return_dict=False)[0]
+
+    stats = {
+        "total_steps": steps,
+        "steps_computed": steps,
+        "cfg_free": True,
+        "solver": "euler" if use_euler else "unipc",
+        "student_high_steps": high_steps,
+        "student_low_steps": low_steps,
+        "prompt_batch_size": P,
+        "mid_step_idx": mid_step_idx,
+        "mid_t": round(mid_t_val, 5),
+    }
+    return latents, audio_latents, mid_vs, mid_as, mid_t_val, stats
+
+
 def _free_module_storage(module: torch.nn.Module) -> None:
     with torch.no_grad():
         for attr in list(vars(module).keys()):
@@ -417,8 +537,19 @@ def main() -> None:
     parser.add_argument("--skip-vae", action="store_true", help="Run Refiner and save refiner_video_latent without Stage 4 VAE/MP4")
     parser.add_argument("--refiner-every-n", type=int, default=1, help="Run Refiner on every Nth sample (e.g. 4 = 25%% W1-T7 pairs)")
     parser.add_argument("--prompt-batch-size", type=int, default=1, help="Pack P prompts per forward pass (B=2P CFG) when teacache=0")
+    parser.add_argument("--base-lora-pt", type=Path, default=None, help="Optional F1 distilled Base LoRA checkpoint (.pt)")
+    parser.add_argument("--base-lora-rank", type=int, default=128)
+    parser.add_argument("--base-router-rank", type=int, default=32)
+    parser.add_argument("--base-cfg-free", action="store_true", help="Run Base DiT at CFG=1 (batch=1 cond-only; auto on with --base-lora-pt)")
+    parser.add_argument("--base-solver", choices=["auto", "euler", "unipc"], default="auto")
+    parser.add_argument("--refiner-lora-pt", type=Path, default=None, help="Optional F1 distilled Refiner LoRA checkpoint (.pt)")
+    parser.add_argument("--refiner-cfg-free", action="store_true", help="Run Refiner at CFG=1 (1-step direct or cond-only; auto on with --refiner-lora-pt)")
     parser.add_argument("--seconds", type=float, default=10.0)
     args = parser.parse_args()
+
+    if args.base_lora_pt is not None:
+        os.environ["MAGI2_DISABLE_MAGI_COMPILE"] = "1"
+        os.environ["MAGI2_MHC_BACKEND"] = "torch"
 
     # 1. Apply SM80 + Stage 1/4 fast patches BEFORE importing Magi2 models
     import sm80_patch
@@ -472,6 +603,9 @@ def main() -> None:
                 "sparse_rh": args.sparse_rh,
                 "sparse_rw": args.sparse_rw,
                 "refiner_radius": args.refiner_radius,
+                "cfg_free": bool(args.base_cfg_free or args.base_lora_pt is not None),
+                "base_solver": args.base_solver,
+                "refiner_cfg_free": bool(args.refiner_cfg_free or args.refiner_lora_pt is not None),
             }
         ]
 
@@ -528,6 +662,21 @@ def main() -> None:
     base_model = _run_staggered(load_magi2_model, config, label="load_magi2_model")
     base_model.eval()
     base_model.to(device)
+    base_lora_ctrl = None
+    if args.base_lora_pt is not None:
+        from f1.training.shared_base_lora import SharedBaseLoRAConfig, attach_shared_base_lora
+
+        lora_cfg = SharedBaseLoRAConfig(
+            student_rank=args.base_lora_rank,
+            critic_rank=args.base_lora_rank,
+            router_rank=args.base_router_rank,
+            enable_grad_checkpointing=False,
+        )
+        base_lora_ctrl = attach_shared_base_lora(base_model, cfg=lora_cfg, install_autograd_patches=True)
+        load_info = base_lora_ctrl.load_adapters_distributed(args.base_lora_pt)
+        base_lora_ctrl.set_mode("student_high")
+        if rank == 0:
+            print(f"[f1-batch][Stage 2] Attached & loaded F1 Base LoRA {args.base_lora_pt}: {load_info}", flush=True)
     _sync()
     t_load_base = time.perf_counter() - t_load_base0
     if rank == 0:
@@ -694,7 +843,23 @@ def main() -> None:
             mid_as: list[Optional[torch.Tensor]] = [None] * cur_P
             mid_t_val: Optional[float] = None
 
-            if tc_thresh > 0.0:
+            if bool(arm.get("cfg_free", args.base_cfg_free or args.base_lora_pt is not None)):
+                with torch.inference_mode():
+                    base_vs, base_as, m_vs, m_as, mid_t_val, step_stats = _sample_batch_distilled_cfg_free(
+                        base_model=base_model,
+                        data_proxy=data_proxy,
+                        base_lora_ctrl=base_lora_ctrl,
+                        init_vs=init_vs_gpu,
+                        init_as=init_as_gpu,
+                        txt_feats=ctx_gpus,
+                        steps=steps,
+                        shift=float(eval_cfg.shift),
+                        solver=str(arm.get("base_solver", args.base_solver)),
+                        device=device,
+                    )
+                    mid_vs = list(m_vs)
+                    mid_as = list(m_as)
+            elif tc_thresh > 0.0:
                 # Legacy TeaCache path (P=1)
                 v_sched = FlowUniPCMultistepScheduler()
                 a_sched = FlowUniPCMultistepScheduler()
@@ -831,6 +996,15 @@ def main() -> None:
     refiner_model = _run_staggered(load_magi2_refiner, config, label="load_magi2_refiner")
     refiner_model.eval()
     refiner_model.to(device)
+    if args.refiner_lora_pt is not None:
+        from f1.training.refiner_lora import merge_refiner_lora_into_model
+
+        n_merged = merge_refiner_lora_into_model(refiner_model, args.refiner_lora_pt, mode="student_low")
+        if rank == 0:
+            print(
+                f"[f1-batch][Stage 3] Merged F1 Refiner LoRA ({n_merged} layers) from {args.refiner_lora_pt}",
+                flush=True,
+            )
     if args.skip_vae:
         turbo_vae = None
         audio_vae = None
@@ -926,19 +1100,63 @@ def main() -> None:
         torch.manual_seed(refiner_seed)
         torch.cuda.manual_seed_all(refiner_seed)
 
-        # Stage 3: Upstream verbatim Refiner
+        # Stage 3: Distilled CFG=1 (1-step direct or N-step cond-only) OR Upstream verbatim Refiner
         _sync()
         t_ref0 = time.perf_counter()
+        ref_steps = int(arm.get("refiner_steps", 5))
+        use_ref_cfg_free = bool(arm.get("refiner_cfg_free", args.refiner_cfg_free or args.refiner_lora_pt is not None))
         with torch.inference_mode():
-            ref_v, _ = shim.evaluate_magi2_refiner_with_latent(
-                context=ctx_gpu,
-                context_null=context_null_gpu,
-                latent_video=base_v_gpu,
-                latent_audio=base_a_gpu,
-                refiner_width=refiner_width,
-                refiner_height=refiner_height,
-                magi2_refiner_num_inference_steps=int(arm.get("refiner_steps", 5)),
-            )
+            if use_ref_cfg_free:
+                ref_lat_h = (
+                    (refiner_height // eval_cfg.magi2_refiner_vae_stride[1] // eval_cfg.magi2_refiner_patch_size[1])
+                    * eval_cfg.magi2_refiner_patch_size[1]
+                )
+                ref_lat_w = (
+                    (refiner_width // eval_cfg.magi2_refiner_vae_stride[2] // eval_cfg.magi2_refiner_patch_size[2])
+                    * eval_cfg.magi2_refiner_patch_size[2]
+                )
+                x_ref = F.interpolate(
+                    base_v_gpu,
+                    size=(base_v_gpu.shape[2] * 2 - 1, ref_lat_h, ref_lat_w),
+                    mode="trilinear",
+                    align_corners=True,
+                )
+                if eval_cfg.magi2_refiner_noise_value != 0:
+                    noise_ref = torch.randn_like(x_ref, device=x_ref.device)
+                    sigma_ref = refiner_sigmas.to(x_ref.device)[eval_cfg.magi2_refiner_noise_value]
+                    x_ref = x_ref * sigma_ref + noise_ref * (1.0 - sigma_ref ** 2) ** 0.5
+                empty_a = torch.zeros((1, 0, 64), dtype=torch.float32, device=device)
+                if ref_steps == 1:
+                    v_ref, _ = shim._forward_magi2_refiner(
+                        latent_video=x_ref,
+                        latent_audio=empty_a,
+                        txt_feat=ctx_gpu,
+                        ref_audio_feat=empty_a,
+                    )
+                    ref_v = x_ref - v_ref.float()
+                else:
+                    r_sched = FlowUniPCMultistepScheduler()
+                    r_shift = eval_cfg.magi2_refiner_shift if eval_cfg.magi2_refiner_shift is not None else eval_cfg.shift
+                    r_sched.set_timesteps(ref_steps, device=device, shift=r_shift)
+                    for t_r in r_sched.timesteps:
+                        v_ref, _ = shim._forward_magi2_refiner(
+                            latent_video=x_ref,
+                            latent_audio=empty_a,
+                            txt_feat=ctx_gpu,
+                            ref_audio_feat=empty_a,
+                        )
+                        x_ref = r_sched.step(v_ref, t_r, x_ref, return_dict=False)[0]
+                    ref_v = x_ref
+            else:
+                ref_v, _ = shim.evaluate_magi2_refiner_with_latent(
+                    context=ctx_gpu,
+                    context_null=context_null_gpu,
+                    latent_video=base_v_gpu,
+                    latent_audio=base_a_gpu,
+                    refiner_width=refiner_width,
+                    refiner_height=refiner_height,
+                    magi2_refiner_num_inference_steps=ref_steps,
+                )
         _sync()
         dt_ref = time.perf_counter() - t_ref0
 

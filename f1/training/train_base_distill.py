@@ -82,7 +82,6 @@ def _build_b1_input(
 
     _, _, vt, vh, vw = x_v.shape
     at = x_a.shape[1]
-    t_tensor = torch.tensor([t_norm_scalar * 1000.0], device=device, dtype=torch.float32)
     t_norm = torch.tensor([t_norm_scalar], device=device, dtype=torch.float32)
     ptv = t_norm.view(1, 1, 1, 1, 1).expand(1, 1, vt, vh, vw).clone()
     pta = t_norm.view(1, 1, 1).expand(1, at, 1).clone()
@@ -94,7 +93,7 @@ def _build_b1_input(
         audio_feat_len=torch.tensor([at], device=device),
         txt_feat=txt_emb,
         txt_feat_len=torch.tensor([txt_emb.shape[1]], device=device),
-        t=t_tensor,
+        t=t_norm,
         per_token_video_t=ptv,
         per_token_audio_t=pta,
         ref_audio_feat=ref_a,
@@ -216,15 +215,10 @@ def main() -> None:
     )
 
     if args.init_adapter_pt is not None and args.init_adapter_pt.is_file():
-        sd = torch.load(args.init_adapter_pt, map_location="cpu", weights_only=True)
-        gan_sd = sd.pop("__f1_gan_head__", None) if isinstance(sd, dict) else None
-        missing, unexpected = model.load_state_dict(sd, strict=False)
-        if gan_head is not None and isinstance(gan_sd, dict):
-            gan_head.load_state_dict(gan_sd, strict=True)
+        load_info = ctrl.load_adapters_distributed(args.init_adapter_pt, gan_head=gan_head)
         if rank == 0:
             print(
-                f"[f1-train] Loaded init adapters from {args.init_adapter_pt} "
-                f"(loaded={len(sd)}, unexpected={len(unexpected)}, gan_loaded={gan_sd is not None})",
+                f"[f1-train] Loaded init adapters from {args.init_adapter_pt}: {load_info}",
                 flush=True,
             )
 
@@ -277,7 +271,7 @@ def main() -> None:
             flush=True,
         )
 
-    def _sync_grads(mode: str, extra_params: Optional[list[torch.nn.Parameter]] = None) -> float:
+    def _sync_grads(mode: str, extra_params: list[torch.nn.Parameter] | None = None) -> float:
         sq = 0.0
         for name, p in model.named_parameters():
             if not p.requires_grad or f".{mode}" not in name:
@@ -610,16 +604,20 @@ def main() -> None:
 
         _sync()
         rec["step_s"] = round(time.perf_counter() - ts0, 3)
+        rec["peak_gb"] = round(torch.cuda.max_memory_allocated() / (1024 ** 3), 2)
         metrics_log.append(rec)
         if rank == 0:
             if step < 5 or (step + 1) % 10 == 0 or step == args.steps - 1:
                 print(f"[f1-train][{args.stage} {step + 1}/{args.steps}] {rec}", flush=True)
-            if (step + 1) % args.save_every == 0 or step == args.steps - 1:
-                ckpt_path = args.save_dir / f"adapters_{args.stage}_step{step + 1:05d}.pt"
-                save_sd = ctrl.state_dict_adapters()
-                if gan_head is not None:
-                    save_sd["__f1_gan_head__"] = {k: v.detach().cpu() for k, v in gan_head.state_dict().items()}
-                torch.save(save_sd, ckpt_path)
+        if (step + 1) % args.save_every == 0 or step == args.steps - 1:
+            ckpt_path = args.save_dir / f"adapters_{args.stage}_step{step + 1:05d}.pt"
+            extra_r0 = (
+                {"__f1_gan_head__": {k: v.detach().cpu() for k, v in gan_head.state_dict().items()}}
+                if gan_head is not None
+                else None
+            )
+            ctrl.save_adapters_distributed(ckpt_path, extra_rank0=extra_r0)
+            if rank == 0:
                 (args.save_dir / f"train_log_{args.stage}.json").write_text(
                     json.dumps(metrics_log, indent=2) + "\n", encoding="utf-8"
                 )

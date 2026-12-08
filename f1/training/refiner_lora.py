@@ -1,14 +1,16 @@
 """1080p Refiner (magi2_refiner) cp=8 Shared-Base LoRA & sm_80 Autograd Module (W1-T7).
 
-Enables 1-2 step CFG=1 + tighter 3D block-grid window distillation of the 13 GB
-30-layer dense ``magi2_refiner`` across ``cp=8`` (required for 514,080-token activations
-on A100-80GB) with zero upstream code mutations.
+Enables direct 1-step CFG=1 + locked (1,1,1) 3D block-grid window distillation of
+the 13 GB 30-layer dense ``magi2_refiner`` across ``cp=8`` (required for 514,080-token
+activations on A100-80GB) with zero upstream code mutations, plus zero-overhead
+weight merging for fast 1-step inference.
 """
 
 from __future__ import annotations
 
 import os
-from typing import Optional
+from pathlib import Path
+from typing import Any, Optional
 
 import torch
 import torch.nn as nn
@@ -21,15 +23,18 @@ from f1.training.shared_base_lora import (
     SharedBaseModeState,
     _DiffBatchScatterHeadGatherSeqlen,
     _DiffScatterSeqlenGatherHead,
+    _DiffUlyssesDispatch,
+    _DiffUlyssesUndispatch,
 )
 
 
 def install_refiner_training_autograd_patches(model: nn.Module, enable_grad_ckpt: bool = True) -> None:
-    """Bypass @magi_register_custom_op and wrap Ulysses CP collectives for magi2_refiner backward."""
+    """Bypass @torch.compile / @magi_register_custom_op and wrap Ulysses CP collectives for magi2_refiner backward."""
     import inference.model.magi2_refiner as refiner_mod
     from inference.infra.distributed import psm
 
     os.environ["MAGI2_DISABLE_MAGI_COMPILE"] = "1"
+    os.environ["F1_REFINER_TRAIN"] = "1"
 
     if not getattr(refiner_mod, "_f1_refiner_autograd_patched", False):
         orig_batch_scatter = refiner_mod.batch_scatter_head_gather_seqlen
@@ -65,23 +70,125 @@ def install_refiner_training_autograd_patches(model: nn.Module, enable_grad_ckpt
         refiner_mod.flex_flash_attn_with_cp = _patched_flex_cp
         refiner_mod._f1_refiner_autograd_patched = True
 
-    if enable_grad_ckpt:
-        block = getattr(model, "block", None)
-        layer_list = getattr(block, "layers", None) if block is not None else getattr(model, "layers", [])
-        for layer in layer_list or []:
-            if getattr(layer, "_f1_ckpt_wrapped", False):
-                continue
-            orig_fwd = layer.forward
+    # Eager TransformerBlock forward passing only tensor `x` to activation checkpointing
+    block = getattr(model, "block", None)
+    if block is not None and not getattr(block, "_f1_refiner_block_wrapped", False):
+        def _eager_refiner_block_forward(
+            x,
+            rope,
+            permute_mapping,
+            inv_permute_mapping,
+            varlen_handler,
+            local_attn_handler,
+            modality_dispatcher,
+            cp_split_sizes,
+        ):
+            for layer in block.layers:
+                if enable_grad_ckpt and torch.is_grad_enabled():
+                    x = checkpoint(
+                        lambda h, _l=layer: _l(
+                            h,
+                            rope,
+                            permute_mapping,
+                            inv_permute_mapping,
+                            varlen_handler,
+                            local_attn_handler,
+                            modality_dispatcher,
+                            cp_split_sizes,
+                        ),
+                        x,
+                        use_reentrant=False,
+                    )
+                else:
+                    x = layer(
+                        x,
+                        rope,
+                        permute_mapping,
+                        inv_permute_mapping,
+                        varlen_handler,
+                        local_attn_handler,
+                        modality_dispatcher,
+                        cp_split_sizes,
+                    )
+            return x
 
-            def _make_ckpt_fwd(fn):
-                def _wrapped(*args, **kwargs):
-                    if torch.is_grad_enabled():
-                        return checkpoint(lambda *a: fn(*a, **kwargs), *args, use_reentrant=False)
-                    return fn(*args, **kwargs)
-                return _wrapped
+        block.forward = _eager_refiner_block_forward  # type: ignore[assignment]
+        block._f1_refiner_block_wrapped = True
 
-            layer.forward = _make_ckpt_fwd(orig_fwd)  # type: ignore[assignment]
-            layer._f1_ckpt_wrapped = True
+    # Out-of-place PostAdapter scatter when grad enabled (avoids in-place view errors)
+    post = getattr(model, "post_adapter", None)
+    if post is not None and not getattr(post, "_f1_refiner_post_wrapped", False):
+        orig_post_fwd = post.forward
+
+        def _diff_refiner_post_fwd(x: torch.Tensor, video_mask: torch.Tensor, audio_mask: torch.Tensor) -> torch.Tensor:
+            if not torch.is_grad_enabled():
+                return orig_post_fwd(x, video_mask, audio_mask)
+            out_ch = max(int(post.config.video_in_channels), int(post.config.audio_in_channels))
+            x_out = torch.zeros((x.shape[0], out_ch), device=x.device, dtype=torch.float32)
+            vid_idx = torch.nonzero(video_mask, as_tuple=False).squeeze(-1)
+            if vid_idx.numel() > 0:
+                xv = x.index_select(0, vid_idx).to(post.final_norm_video.weight.dtype)
+                xv = post.final_linear_video(post.final_norm_video(xv)).float()
+                if xv.shape[1] < out_ch:
+                    xv = torch.nn.functional.pad(xv, (0, out_ch - xv.shape[1]))
+                x_out = x_out.index_add(0, vid_idx, xv)
+            aud_idx = torch.nonzero(audio_mask, as_tuple=False).squeeze(-1)
+            if aud_idx.numel() > 0:
+                xa = x.index_select(0, aud_idx).to(post.final_norm_audio.weight.dtype)
+                xa = post.final_linear_audio(post.final_norm_audio(xa)).float()
+                if xa.shape[1] < out_ch:
+                    xa = torch.nn.functional.pad(xa, (0, out_ch - xa.shape[1]))
+                x_out = x_out.index_add(0, aud_idx, xa)
+            return x_out.to(x.dtype)
+
+        post.forward = _diff_refiner_post_fwd  # type: ignore[assignment]
+        post._f1_refiner_post_wrapped = True
+
+    # Bypass @torch.compile on Transformer.forward & wrap Ulysses dispatch/undispatch in autograd
+    if not getattr(model, "_f1_refiner_fwd_wrapped", False):
+        orig_model_fwd = model.forward
+
+        def _diff_refiner_model_fwd(
+            x: torch.Tensor,
+            coords_mapping: torch.Tensor,
+            modality_mapping: torch.Tensor,
+            varlen_handler: Any,
+            local_attn_handler: Any,
+        ) -> torch.Tensor:
+            if not torch.is_grad_enabled():
+                return orig_model_fwd(x, coords_mapping, modality_mapping, varlen_handler, local_attn_handler)
+            sched = refiner_mod.ulysses_scheduler()
+            x = _DiffUlyssesDispatch.apply(x, sched)
+            coords_mapping = sched.dispatch(coords_mapping)
+            modality_mapping = sched.dispatch(modality_mapping)
+            cp_split_sizes = sched.cp_split_sizes
+
+            modality_dispatcher = refiner_mod.ModalityDispatcher(modality_mapping, 3)
+            permute_mapping = modality_dispatcher.permute_mapping
+            inv_permute_mapping = modality_dispatcher.inv_permute_mapping
+            video_mask = modality_mapping == refiner_mod.Modality.VIDEO
+            audio_mask = modality_mapping == refiner_mod.Modality.AUDIO
+            text_mask = modality_mapping == refiner_mod.Modality.TEXT
+
+            x, rope = model.pre_adapter(x, coords_mapping, video_mask, audio_mask, text_mask)
+            x = x.to(model.config.params_dtype)
+            x = refiner_mod.ModalityDispatcher.permute(x, permute_mapping)
+            x = model.block(
+                x,
+                rope,
+                permute_mapping=permute_mapping,
+                inv_permute_mapping=inv_permute_mapping,
+                varlen_handler=varlen_handler,
+                local_attn_handler=local_attn_handler,
+                modality_dispatcher=modality_dispatcher,
+                cp_split_sizes=cp_split_sizes,
+            )
+            x = refiner_mod.ModalityDispatcher.inv_permute(x, inv_permute_mapping)
+            x_out = model.post_adapter(x, video_mask, audio_mask)
+            return _DiffUlyssesUndispatch.apply(x_out, sched)
+
+        model.forward = _diff_refiner_model_fwd  # type: ignore[assignment]
+        model._f1_refiner_fwd_wrapped = True
 
 
 def attach_refiner_lora(
@@ -89,6 +196,7 @@ def attach_refiner_lora(
     rank: int = 128,
     alpha: Optional[float] = None,
     enable_grad_ckpt: bool = True,
+    install_autograd_patches: bool = True,
 ) -> SharedBaseLoRAController:
     """Attach switchable ``student_low`` / ``critic`` LoRA banks onto 30-layer dense magi2_refiner."""
     cfg = SharedBaseLoRAConfig(
@@ -126,8 +234,56 @@ def attach_refiner_lora(
             for attr in ("linear_qkv", "linear_proj", "linear_g"):
                 _wrap_attr(layer.attention, attr, f"refiner.layers.{idx}.attention")
         if hasattr(layer, "mlp"):
-            for attr in ("fc1", "fc2", "linear_fc1", "linear_fc2"):
+            for attr in ("up_gate_proj", "down_proj", "fc1", "fc2", "linear_fc1", "linear_fc2"):
                 _wrap_attr(layer.mlp, attr, f"refiner.layers.{idx}.mlp")
 
-    install_refiner_training_autograd_patches(model, enable_grad_ckpt=enable_grad_ckpt)
+    if install_autograd_patches:
+        install_refiner_training_autograd_patches(model, enable_grad_ckpt=enable_grad_ckpt)
     return ctrl
+
+
+def merge_refiner_lora_into_model(
+    model: nn.Module,
+    ckpt_path: Path | str,
+    mode: str = "student_low",
+    alpha: Optional[float] = None,
+) -> int:
+    """Fuse a trained Refiner LoRA checkpoint directly into BaseLinear/NativeMoELinear weights.
+
+    Preserves 100% of upstream @torch.compile + flex_attention inference speed with zero LoRA overhead.
+    """
+    sd = torch.load(ckpt_path, map_location="cpu", weights_only=False)
+    assert isinstance(sd, dict), f"Expected dict state_dict at {ckpt_path}"
+    named_mods = dict(model.named_modules())
+
+    a_suffix = f".lora_A.{mode}"
+    b_suffix = f".lora_B.{mode}"
+    merged = 0
+
+    with torch.no_grad():
+        for k, a_val in sd.items():
+            if not k.endswith(a_suffix):
+                continue
+            prefix = k[: -len(a_suffix)]
+            b_key = prefix + b_suffix
+            if b_key not in sd:
+                continue
+            target_mod = named_mods.get(prefix)
+            if target_mod is None or not hasattr(target_mod, "weight"):
+                continue
+            b_val = sd[b_key]
+            # A: [E, r, in_features], B: [E, out_features, r]
+            num_e, r, _ = a_val.shape
+            scale = float(r if alpha is None else alpha) / float(max(r, 1))
+            w = target_mod.weight
+            dev = w.device
+            a_f = a_val.to(device=dev, dtype=torch.float32)
+            b_f = b_val.to(device=dev, dtype=torch.float32)
+            # [E, out_features, in_features] -> [E * out_features, in_features]
+            delta = torch.bmm(b_f, a_f).reshape(-1, a_f.shape[-1]) * scale
+            assert delta.shape == w.shape, f"Shape mismatch merging {prefix}: {delta.shape} vs {w.shape}"
+            w.copy_((w.float() + delta).to(dtype=w.dtype))
+            merged += 1
+
+    assert merged > 0, f"No Refiner LoRA keys matching mode={mode!r} were merged from {ckpt_path}!"
+    return merged

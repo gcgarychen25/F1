@@ -44,9 +44,9 @@ _BLOCK_SIZE = 128
 # length (twice total for a 1080p clip: cond and uncond).
 _BLOCK_MASK_CACHE: dict[tuple, BlockMask] = {}
 
-# Active BlockMask for the current refiner forward pass (indexed by seq_len S
-# so even interleaved calls resolve unambiguously).
-_ACTIVE_BLOCK_MASKS_BY_SEQLEN: dict[int, BlockMask] = {}
+# Active BlockMask for the current refiner forward pass (indexed by (seq_len, need_q_blocks)
+# so inference and training masks resolve unambiguously).
+_ACTIVE_BLOCK_MASKS_BY_SEQLEN: dict[tuple[int, bool], BlockMask] = {}
 
 # Compiled flex_attention kernel (lazily initialized on first call).
 _COMPILED_FLEX_ATTENTION = None
@@ -105,6 +105,7 @@ def _build_grid_block_mask(
     total_token_num: int,
     device: torch.device,
     block_size: int = _BLOCK_SIZE,
+    compute_q_blocks: bool = False,
 ) -> BlockMask:
     """Build an exact BlockMask for 3D block-grid window + global tail attention.
 
@@ -121,6 +122,7 @@ def _build_grid_block_mask(
         tuple(int(x) for x in radius),
         int(block_size),
         str(device),
+        bool(compute_q_blocks),
     )
     cached = _BLOCK_MASK_CACHE.get(cache_key)
     if cached is not None:
@@ -246,7 +248,7 @@ def _build_grid_block_mask(
         BLOCK_SIZE=(block_size, block_size),
         mask_mod=mask_mod,
         seq_lengths=(S, S),
-        compute_q_blocks=False,  # inference only; skips backward transpose
+        compute_q_blocks=bool(compute_q_blocks),
     )
     _BLOCK_MASK_CACHE[cache_key] = bm
     return bm
@@ -261,8 +263,10 @@ def _build_1d_window_block_mask(
     cache_key: tuple,
     device: torch.device,
     block_size: int = _BLOCK_SIZE,
+    compute_q_blocks: bool = False,
 ) -> BlockMask:
     """Exact BlockMask for 1D scan-block or frame-level window + global tail."""
+    cache_key = (*cache_key, bool(compute_q_blocks))
     cached = _BLOCK_MASK_CACHE.get(cache_key)
     if cached is not None:
         return cached
@@ -338,7 +342,7 @@ def _build_1d_window_block_mask(
         BLOCK_SIZE=(block_size, block_size),
         mask_mod=mask_mod,
         seq_lengths=(S, S),
-        compute_q_blocks=False,
+        compute_q_blocks=bool(compute_q_blocks),
     )
     _BLOCK_MASK_CACHE[cache_key] = bm
     return bm
@@ -438,6 +442,7 @@ def _patch_refiner_attention() -> None:
         )
         video_token_num = math.prod(patch_nums)
         S = int(total_token_num)
+        need_q_blocks = bool(torch.is_grad_enabled() or os.environ.get("F1_REFINER_TRAIN", "0") == "1")
 
         if level == "block":
             block_sizes = (
@@ -468,6 +473,7 @@ def _patch_refiner_attention() -> None:
                     video_token_num=video_token_num,
                     total_token_num=S,
                     device=device,
+                    compute_q_blocks=need_q_blocks,
                 )
             elif block_mode == "scan":
                 win_size = int(window_cfg.get("win_size", self.attn_config.get("win_size", 1)))
@@ -490,6 +496,7 @@ def _patch_refiner_attention() -> None:
                     total_token_num=S,
                     cache_key=cache_key,
                     device=device,
+                    compute_q_blocks=need_q_blocks,
                 )
             else:
                 raise ValueError(f"Unsupported block window mode: {block_mode!r}")
@@ -516,10 +523,11 @@ def _patch_refiner_attention() -> None:
                 total_token_num=S,
                 cache_key=cache_key,
                 device=device,
+                compute_q_blocks=need_q_blocks,
             )
             max_q_len = max(tok_per_frame, 1)
 
-        _ACTIVE_BLOCK_MASKS_BY_SEQLEN[S] = bm
+        _ACTIVE_BLOCK_MASKS_BY_SEQLEN[(S, need_q_blocks)] = bm
 
         # Return a lightweight WindowLocalAttnHandler without materializing the
         # ~400k (q_ranges, k_ranges) pairs. Keeping max_seqlen_q constant
@@ -556,6 +564,7 @@ def _patch_refiner_attention() -> None:
         win_left = (f_idx - radius).clamp(min=0)
         win_right = (f_idx + radius).clamp(max=max(n_frames - 1, 0))
         cache_key = ("frame_ffa", V, S, n_frames, radius, _BLOCK_SIZE, str(device))
+        need_q_blocks = bool(torch.is_grad_enabled() or os.environ.get("F1_REFINER_TRAIN", "0") == "1")
         bm = _build_1d_window_block_mask(
             unit_ids=unit_ids,
             win_left=win_left,
@@ -564,8 +573,9 @@ def _patch_refiner_attention() -> None:
             total_token_num=S,
             cache_key=cache_key,
             device=device,
+            compute_q_blocks=need_q_blocks,
         )
-        _ACTIVE_BLOCK_MASKS_BY_SEQLEN[S] = bm
+        _ACTIVE_BLOCK_MASKS_BY_SEQLEN[(S, need_q_blocks)] = bm
         dummy_ranges = torch.tensor([[0, S]], device=device, dtype=torch.int32)
         return refiner_mod.FFAHandler(
             q_ranges=dummy_ranges,
@@ -596,10 +606,13 @@ def _patch_refiner_attention() -> None:
         """
         S, hq_local, head_dim = query.shape
         hkv_local = key.shape[1]
-        bm = _ACTIVE_BLOCK_MASKS_BY_SEQLEN.get(S)
+        need_q_blocks = bool(torch.is_grad_enabled() or os.environ.get("F1_REFINER_TRAIN", "0") == "1")
+        bm = _ACTIVE_BLOCK_MASKS_BY_SEQLEN.get((S, need_q_blocks))
+        if bm is None and not need_q_blocks:
+            bm = _ACTIVE_BLOCK_MASKS_BY_SEQLEN.get((S, True))
         if bm is None:
             raise RuntimeError(
-                f"[sm80_patch] No cached BlockMask found for seq_len={S}; "
+                f"[sm80_patch] No cached BlockMask found for seq_len={S}, need_q_blocks={need_q_blocks}; "
                 f"available keys={list(_ACTIVE_BLOCK_MASKS_BY_SEQLEN.keys())}"
             )
         assert bm.seq_lengths == (S, S), (
@@ -612,14 +625,17 @@ def _patch_refiner_attention() -> None:
         v_bhsd = value.transpose(0, 1).unsqueeze(0).contiguous()
 
         compiled_fa = _get_compiled_flex_attention()
-        out_bhsd = compiled_fa(
-            q_bhsd,
-            k_bhsd,
-            v_bhsd,
-            block_mask=bm,
-            scale=head_dim ** -0.5,
-            enable_gqa=(hq_local != hkv_local),
-        )
+        fa_kwargs: dict[str, Any] = {
+            "block_mask": bm,
+            "scale": head_dim ** -0.5,
+            "enable_gqa": (hq_local != hkv_local),
+        }
+        kopts_env = os.environ.get("F1_FLEX_ATTN_KERNEL_OPTIONS", "").strip()
+        if kopts_env:
+            import json as _json
+
+            fa_kwargs["kernel_options"] = _json.loads(kopts_env)
+        out_bhsd = compiled_fa(q_bhsd, k_bhsd, v_bhsd, **fa_kwargs)
         out = out_bhsd.squeeze(0).transpose(0, 1).contiguous()
         # flex_flash_attn_with_cp (`magi2_refiner.py:1559`) discards LSE (`out, _ = ...`).
         dummy_lse = torch.empty((S, hq_local), dtype=torch.float32, device=query.device)

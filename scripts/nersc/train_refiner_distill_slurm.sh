@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# Production 2-node (8x A100-80GB) Slurm launcher for F1 Direct 1-Step 1080p Refiner Distillation (W1-T7).
+# Pass -A <NERSC_ACCOUNT> or set SBATCH_ACCOUNT before submitting
+#SBATCH --qos=regular
+#SBATCH --constraint=gpu&hbm80g
+#SBATCH --nodes=2
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=128
+#SBATCH --gpus-per-node=4
+#SBATCH --time=02:00:00
+#SBATCH --no-requeue
+#SBATCH --output=$PSCRATCH/f1/logs/f1-refiner-%x-%j.log
+
+set -euo pipefail
+
+BASE_DIR="${BASE_DIR:-$PSCRATCH/f1}"
+TRACES_DIR="${TRACES_DIR:?Must set TRACES_DIR}"
+EMB_DIR="${EMB_DIR:-${BASE_DIR}/cache/text_embs_train_skip2}"
+SAVE_DIR="${SAVE_DIR:?Must set SAVE_DIR}"
+EXTRA_ARGS="${EXTRA_ARGS:-}"
+
+export BASE_DIR TRACES_DIR EMB_DIR SAVE_DIR EXTRA_ARGS
+export MASTER_ADDR="$(scontrol show hostnames "$SLURM_JOB_NODELIST" | head -n 1)"
+export MASTER_PORT="$((29600 + (SLURM_JOB_ID % 1000)))"
+
+mkdir -p "${BASE_DIR}/logs" "${SAVE_DIR}"
+
+echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] F1 Refiner Train Job=${SLURM_JOB_ID} traces=${TRACES_DIR} save=${SAVE_DIR}"
+
+srun --nodes="$SLURM_JOB_NUM_NODES" \
+     --ntasks-per-node=1 \
+     --cpus-per-task=128 \
+     --gpus-per-node=4 \
+     --cpu-bind=none \
+     --label \
+     bash -euo pipefail -c '
+        GLOO_IFNAME="$(ip -o -4 addr show 2>/dev/null | awk '\''$2 ~ /^hsn/ {print $2; exit}'\'')"
+        GLOO_IFNAME="${GLOO_IFNAME:-hsn0}"
+        DEV_ARGS=()
+        for dev in /dev/cxi* /dev/xpmem /dev/ss0; do
+            [[ -e "$dev" ]] && DEV_ARGS+=(--device "$dev")
+        done
+        podman-hpc run --rm \
+            --gpu \
+            --nccl-cu13 \
+            --net=host \
+            --ipc=host \
+            "${DEV_ARGS[@]}" \
+            -v "${BASE_DIR}:${BASE_DIR}" \
+            -w "${BASE_DIR}/MAGI-2-preview" \
+            -e SLURM_JOB_ID="${SLURM_JOB_ID}" \
+            -e SLURM_NODEID="${SLURM_NODEID}" \
+            -e SLURM_JOB_NUM_NODES="${SLURM_JOB_NUM_NODES}" \
+            -e MASTER_ADDR="${MASTER_ADDR}" \
+            -e MASTER_PORT="${MASTER_PORT}" \
+            -e BASE_DIR="${BASE_DIR}" \
+            -e MAGI2_REPO_DIR="${BASE_DIR}/MAGI-2-preview" \
+            -e MAGI2_CKPT_ROOT="${BASE_DIR}/ckpt" \
+            -e MAGI2_DISABLE_MAGI_COMPILE=1 \
+            -e F1_REFINER_TRAIN=1 \
+            -e PYTHONFAULTHANDLER=1 \
+            -e TRACES_DIR="${TRACES_DIR}" \
+            -e EMB_DIR="${EMB_DIR}" \
+            -e SAVE_DIR="${SAVE_DIR}" \
+            -e EXTRA_ARGS="${EXTRA_ARGS}" \
+            -e NCCL_ALGO="^NVLS" \
+            -e NCCL_DEBUG=WARN \
+            -e NCCL_SOCKET_IFNAME="${GLOO_IFNAME}" \
+            -e NCCL_NET_GDR_LEVEL=0 \
+            -e GLOO_SOCKET_IFNAME="${GLOO_IFNAME}" \
+            -e TORCH_NCCL_ASYNC_ERROR_HANDLING=1 \
+            -e PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
+            -e OMP_NUM_THREADS=16 \
+            -e HF_HUB_OFFLINE=1 \
+            docker.io/sandai/magi-2-preview:latest \
+            bash -euo pipefail -c '\''
+                export LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-/opt/udiImage/modules/nccl-plugin/lib:/opt/udiImage/modules/nccl-plugin/deps/lib:/usr/lib64}:/usr/local/cuda/lib64:/usr/local/lib/python3.12/dist-packages/torch/lib:/usr/local/nvidia/lib:/usr/local/nvidia/lib64"
+                export PYTHONPATH="${BASE_DIR}/py_overlay_venv/lib/python3.12/site-packages:${BASE_DIR}/MAGI-2-preview:${BASE_DIR}/scripts:${BASE_DIR}:${PYTHONPATH:-}"
+                exec torchrun \
+                    --nnodes="${SLURM_JOB_NUM_NODES}" \
+                    --nproc_per_node=4 \
+                    --node_rank="${SLURM_NODEID}" \
+                    --rdzv_backend=c10d \
+                    --rdzv_endpoint="${MASTER_ADDR}:${MASTER_PORT}" \
+                    --rdzv_id="f1_refiner_${SLURM_JOB_ID}" \
+                    "${BASE_DIR}/f1/training/train_refiner_distill.py" \
+                    --traces-dir "${TRACES_DIR}" \
+                    --emb-dir "${EMB_DIR}" \
+                    --save-dir "${SAVE_DIR}" \
+                    ${EXTRA_ARGS}
+            '\''
+     '
+
+echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] F1 Refiner Train Job=${SLURM_JOB_ID} complete."
