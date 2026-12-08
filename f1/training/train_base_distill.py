@@ -560,6 +560,13 @@ def main() -> None:
                 c_info["logit_fake"] = round(float(logit_fake_c.detach().item()), 5)
                 (c_denoise_loss + float(args.lambda_disc) * l_disc_fake).backward()
                 del vc_v, vc_a, logit_fake_c, c_denoise_loss, l_disc_fake, inp_c
+                torch.cuda.empty_cache()
+                if rank == 0 and step == 0:
+                    print(
+                        f"[f1-train][dmd2 step0] mp1_done alloc={torch.cuda.memory_allocated()/1e9:.2f}GB "
+                        f"peak={torch.cuda.max_memory_allocated()/1e9:.2f}GB",
+                        flush=True,
+                    )
 
                 # Micro-pass 2 (real W1-T4 Teacher trace at matched noise level t_eval):
                 # early_exit=True stops at layer max(gan_layers)=30 (saves ~5 GB VRAM + 15% time!)
@@ -577,6 +584,13 @@ def main() -> None:
                 c_info["logit_real"] = round(float(logit_real_c.detach().item()), 5)
                 (float(args.lambda_disc) * l_disc_real).backward()
                 del logit_real_c, l_disc_real
+                torch.cuda.empty_cache()
+                if rank == 0 and step == 0:
+                    print(
+                        f"[f1-train][dmd2 step0] mp2_done alloc={torch.cuda.memory_allocated()/1e9:.2f}GB "
+                        f"peak={torch.cuda.max_memory_allocated()/1e9:.2f}GB",
+                        flush=True,
+                    )
             else:
                 vc_v, vc_a = data_proxy.process_output(model(*inp_c))
                 c_loss, c_info = flow_ode_warmstart_loss(
@@ -631,6 +645,13 @@ def main() -> None:
                     gen_adv_loss_val = round(float(l_adv_g.detach().item()), 6)
                     grad_adv_v, grad_adv_a = torch.autograd.grad(l_adv_g, (x0h_v_in, x0h_a_in))
                     del l_adv_g, x0h_v_in, x0h_a_in, xe_vg, xe_ag
+                    torch.cuda.empty_cache()
+                    if rank == 0 and step == args.steps - 1:
+                        print(
+                            f"[f1-train][dmd2 student] vjp_done alloc={torch.cuda.memory_allocated()/1e9:.2f}GB "
+                            f"peak={torch.cuda.max_memory_allocated()/1e9:.2f}GB",
+                            flush=True,
+                        )
 
                 # Student grad pass + combined L_DMD2 + lambda_adv * L_adv update
                 ctrl.set_trainable_modes([mode_last])
