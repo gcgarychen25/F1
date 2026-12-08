@@ -76,7 +76,7 @@ run_stage() {
                 -e MAGI2_REPO_DIR="${BASE_DIR}/MAGI-2-preview" \
                 -e MAGI2_CKPT_ROOT="${BASE_DIR}/ckpt" \
                 -e PYTHONFAULTHANDLER=1 \
-                -e TORCH_SHOW_CPP_STACKTRACES=1 \
+                -e TORCH_DISABLE_ADDR2LINE=1 \
                 -e NCCL_ALGO="^NVLS" \
                 -e NCCL_DEBUG=WARN \
                 -e NCCL_SOCKET_IFNAME="${GLOO_IFNAME}" \

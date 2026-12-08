@@ -158,6 +158,8 @@ def install_refiner_training_autograd_patches(model: nn.Module, enable_grad_ckpt
             if not torch.is_grad_enabled():
                 return orig_model_fwd(x, coords_mapping, modality_mapping, varlen_handler, local_attn_handler)
             sched = refiner_mod.ulysses_scheduler()
+            if hasattr(sched, "_cp_split_sizes"):
+                sched._cp_split_sizes = None
             x = _DiffUlyssesDispatch.apply(x, sched)
             coords_mapping = sched.dispatch(coords_mapping)
             modality_mapping = sched.dispatch(modality_mapping)

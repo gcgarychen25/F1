@@ -313,23 +313,55 @@ class _DiffEPUndispatch(torch.autograd.Function):
 class _DiffUlyssesDispatch(torch.autograd.Function):
     @staticmethod
     def forward(ctx, x: torch.Tensor, sched: Any) -> torch.Tensor:
+        out = sched.dispatch(x)
         ctx.sched = sched
-        return sched.dispatch(x)
+        cp_splits = getattr(sched, "cp_split_sizes", None)
+        ctx.cp_split_sizes = list(cp_splits) if cp_splits is not None else None
+        return out
 
     @staticmethod
     def backward(ctx, grad_out: torch.Tensor):
+        if ctx.cp_split_sizes is not None:
+            from inference.infra.distributed import psm
+            from inference.infra.parallelism.gather_scatter_primitive import (
+                gather_from_context_parallel_region,
+            )
+
+            return (
+                gather_from_context_parallel_region(
+                    grad_out.contiguous(), ctx.cp_split_sizes, group=psm.get_parallel_group("cp")
+                ),
+                None,
+            )
         return ctx.sched.undispatch(grad_out.contiguous()), None
 
 
 class _DiffUlyssesUndispatch(torch.autograd.Function):
     @staticmethod
     def forward(ctx, x: torch.Tensor, sched: Any) -> torch.Tensor:
+        cp_splits = getattr(sched, "cp_split_sizes", None)
+        ctx.cp_split_sizes = list(cp_splits) if cp_splits is not None else None
         ctx.sched = sched
         return sched.undispatch(x)
 
     @staticmethod
     def backward(ctx, grad_out: torch.Tensor):
-        return ctx.sched.dispatch(grad_out.contiguous()), None
+        if ctx.cp_split_sizes is not None:
+            from inference.infra.distributed import psm
+            from inference.infra.parallelism.gather_scatter_primitive import (
+                scatter_to_context_parallel_region,
+            )
+
+            return (
+                scatter_to_context_parallel_region(
+                    grad_out.contiguous(), ctx.cp_split_sizes, group=psm.get_parallel_group("cp")
+                ),
+                None,
+            )
+        out = ctx.sched.dispatch(grad_out.contiguous())
+        if hasattr(ctx.sched, "_cp_split_sizes"):
+            ctx.sched._cp_split_sizes = None
+        return out, None
 
 
 class _DiffBatchScatterHeadGatherSeqlen(torch.autograd.Function):
@@ -946,6 +978,8 @@ def install_magi2_training_autograd_patches(model: nn.Module, enable_grad_ckpt: 
                 return orig_model_fwd(x, coords_mapping, modality_mapping, varlen_handler, time_token_sequence)
 
             sched = preview_mod.ulysses_scheduler()
+            if hasattr(sched, "_cp_split_sizes"):
+                sched._cp_split_sizes = None
             x = _DiffUlyssesDispatch.apply(x, sched)
             coords_mapping = sched.dispatch(coords_mapping)
             modality_mapping = sched.dispatch(modality_mapping)
