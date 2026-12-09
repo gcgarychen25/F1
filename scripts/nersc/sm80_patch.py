@@ -73,8 +73,8 @@ def _get_compiled_flex_attention():
         try:
             import torch._dynamo as _dynamo
 
-            if _dynamo.config.cache_size_limit < 64:
-                _dynamo.config.cache_size_limit = 64
+            if _dynamo.config.cache_size_limit < 256:
+                _dynamo.config.cache_size_limit = 256
         except Exception:
             pass
         # IMPORTANT: flex_attention MUST run compiled so Inductor emits the

@@ -1,0 +1,63 @@
+{
+  "meta": {
+    "slurm_job_id": "62898597",
+    "world_size": 8,
+    "prompts_json": "$PSCRATCH/f1/prompts/f1_train_pilot16.json",
+    "slice": [
+      0,
+      1
+    ],
+    "stage1_prep_s": 0.646,
+    "base_load_s": 94.248,
+    "refiner_vae_load_s": 29.839
+  },
+  "arms": {
+    "f1_distilled_8x1_1x1": {
+      "config": {
+        "name": "f1_distilled_8x1_1x1",
+        "steps": 8,
+        "refiner_steps": 1,
+        "cfg_drop_t": 0.0,
+        "teacache_thresh": 0.0,
+        "teacache_max_skip": 3,
+        "sparse_mode": "audio_preserving",
+        "sparse_rt": 3,
+        "sparse_rh": 1,
+        "sparse_rw": 2,
+        "refiner_radius": "1,1,1",
+        "cfg_free": true,
+        "base_solver": "auto",
+        "refiner_cfg_free": true
+      },
+      "samples": {
+        "train_00000": {
+          "T_base_dit_s": 51.773,
+          "T_base_batch_wall_s": 51.773,
+          "prompt_batch_size": 1,
+          "base_peak_gb": 51.121,
+          "latent_health": {
+            "video_temporal_std": 0.40603,
+            "video_spatial_std": 0.65244,
+            "audio_rms": 0.72359,
+            "audio_temporal_std": 0.87993
+          },
+          "sampler_stats": {
+            "total_steps": 8,
+            "steps_computed": 8,
+            "cfg_free": true,
+            "solver": "euler",
+            "student_high_steps": 5,
+            "student_low_steps": 3,
+            "prompt_batch_size": 1,
+            "mid_step_idx": 4,
+            "mid_t": 0.5
+          },
+          "T_refiner_s": 117.697,
+          "T_vae_parallel_s": 5.671,
+          "T_audio_save_mux_s": 7.562,
+          "T_total_warm_est_s": 183.093
+        }
+      }
+    }
+  }
+}
