@@ -50,8 +50,8 @@ from typing import Any, Optional
 import torch
 import torch.distributed as dist
 
-DEFAULT_SCRIPTS_DIR = "$PSCRATCH/f1/scripts"
-DEFAULT_REPO_DIR = "$PSCRATCH/f1/MAGI-2-preview"
+DEFAULT_SCRIPTS_DIR = os.path.join(os.environ.get("BASE_DIR", os.path.join(os.environ.get("PSCRATCH", "."), "f1")), "scripts")
+DEFAULT_REPO_DIR = os.path.join(os.environ.get("BASE_DIR", os.path.join(os.environ.get("PSCRATCH", "."), "f1")), "MAGI-2-preview")
 
 
 def _rank() -> int:

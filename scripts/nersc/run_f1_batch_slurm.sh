@@ -19,7 +19,7 @@
 #SBATCH --gpus-per-node=4
 #SBATCH --time=02:30:00
 #SBATCH --no-requeue
-#SBATCH --output=$PSCRATCH/f1/logs/f1-batch-%x-%j.log
+#SBATCH --output=logs/f1-batch-%x-%j.log
 
 set -euo pipefail
 

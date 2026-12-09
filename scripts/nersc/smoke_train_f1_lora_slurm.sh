@@ -9,7 +9,7 @@
 #SBATCH --gpus-per-node=4
 #SBATCH --time=00:45:00
 #SBATCH --job-name=f1-lora-smoke
-#SBATCH --output=$PSCRATCH/f1/logs/f1-lora-smoke-%j.log
+#SBATCH --output=logs/f1-lora-smoke-%j.log
 
 set -euo pipefail
 

@@ -273,7 +273,7 @@ def apply_stage14_fast_patches() -> dict[str, Any]:
     cache_null = _env_bool("F1_CACHE_NULL_EMB", True)
     vae_eager = _env_bool("F1_TURBO_VAE_EAGER", True)
     vae_parallel = _env_bool("F1_TURBO_VAE_PARALLEL", True)
-    cache_dir = Path(os.environ.get("F1_CACHE_DIR", "$PSCRATCH/f1/cache"))
+    cache_dir = Path(os.environ.get("F1_CACHE_DIR", os.path.join(os.environ.get("BASE_DIR", os.path.join(os.environ.get("PSCRATCH", "."), "f1")), "cache")))
 
     fla_status = _ensure_qwen35_fla_fast_path() if enable_fla else {"enabled": False}
 

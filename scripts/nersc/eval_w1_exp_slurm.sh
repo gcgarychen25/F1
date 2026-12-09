@@ -9,7 +9,7 @@
 #SBATCH --gpus-per-node=1
 #SBATCH --time=00:25:00
 #SBATCH --job-name=f1-eval
-#SBATCH --output=$PSCRATCH/f1/logs/f1-eval-%j.log
+#SBATCH --output=logs/f1-eval-%j.log
 set -euo pipefail
 
 BASE="${BASE_DIR:-$PSCRATCH/f1}"

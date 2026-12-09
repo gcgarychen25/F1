@@ -33,7 +33,7 @@ import numpy as np
 import torch
 import torch.distributed as dist
 
-BASE_DIR = Path(os.environ.get("BASE_DIR", "$PSCRATCH/f1"))
+BASE_DIR = Path(os.environ.get("BASE_DIR", os.path.join(os.environ.get("PSCRATCH", "."), "f1")))
 REPO_DIR = Path(os.environ.get("MAGI2_REPO_DIR", str(BASE_DIR / "MAGI-2-preview")))
 CKPT_ROOT = Path(os.environ.get("MAGI2_CKPT_ROOT", str(BASE_DIR / "ckpt")))
 OUT_DIR = Path(os.environ.get("OUTPUT_DIR", str(BASE_DIR / "outputs/stage05_amdahl_bench")))

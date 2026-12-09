@@ -9,7 +9,7 @@
 #SBATCH --cpus-per-task=32
 #SBATCH --gpus=1
 #SBATCH --time=00:25:00
-#SBATCH --output=$PSCRATCH/f1/logs/f1-preencode-%x-%j.log
+#SBATCH --output=logs/f1-preencode-%x-%j.log
 
 set -euo pipefail
 

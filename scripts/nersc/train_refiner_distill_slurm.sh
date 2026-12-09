@@ -9,7 +9,7 @@
 #SBATCH --gpus-per-node=4
 #SBATCH --time=02:00:00
 #SBATCH --no-requeue
-#SBATCH --output=$PSCRATCH/f1/logs/f1-refiner-%x-%j.log
+#SBATCH --output=logs/f1-refiner-%x-%j.log
 
 set -euo pipefail
 

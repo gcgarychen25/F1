@@ -9,7 +9,7 @@
 #SBATCH --gpus-per-node=4
 #SBATCH --time=01:00:00
 #SBATCH --no-requeue
-#SBATCH --output=$PSCRATCH/f1/logs/f1-baseline-%j.log
+#SBATCH --output=logs/f1-baseline-%j.log
 
 # MAGI-2-preview 1080p 10s Baseline Inference + 4-Stage Profiler (2 nodes x 4 A100-80GB = 8 GPUs)
 # Usage:

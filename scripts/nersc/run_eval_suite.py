@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -55,7 +56,7 @@ def main() -> None:
     parser.add_argument("--prompts-json", type=Path, required=True)
     parser.add_argument("--ref-dir", type=Path, required=True, help="Reference 100-step arm directory")
     parser.add_argument("--arms", type=str, default="", help="Comma-separated arm names (default: all subdirs)")
-    parser.add_argument("--cache-dir", type=Path, default=Path("$PSCRATCH/f1/cache/hf_eval"))
+    parser.add_argument("--cache-dir", type=Path, default=Path(os.path.expandvars("$PSCRATCH/f1/cache/hf_eval")))
     parser.add_argument("--out-json", type=Path, default=None)
     args = parser.parse_args()
 

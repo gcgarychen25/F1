@@ -251,7 +251,7 @@ def main() -> None:
     parser.add_argument("--cand-dir", type=Path, default=None)
     parser.add_argument("--ref-dir", type=Path, default=None)
     parser.add_argument("--output-json", type=Path, default=None)
-    parser.add_argument("--cache-dir", type=Path, default=Path("$PSCRATCH/f1/cache/hf_eval"))
+    parser.add_argument("--cache-dir", type=Path, default=Path(os.path.expandvars("$PSCRATCH/f1/cache/hf_eval")))
     parser.add_argument("--online", action="store_true", help="Allow HF Hub downloads during evaluation")
     args = parser.parse_args()
 

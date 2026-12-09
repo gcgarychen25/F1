@@ -9,7 +9,7 @@
 #SBATCH --gpus-per-node=4
 #SBATCH --time=00:30:00
 #SBATCH --no-requeue
-#SBATCH --output=$PSCRATCH/f1/logs/f1-debug-%j.log
+#SBATCH --output=logs/f1-debug-%j.log
 
 # MAGI-2-preview Fast-Turnaround Debug QOS Variant (max 30 min, priority 69119, 2 nodes x 4 A100-80GB)
 # Usage:
