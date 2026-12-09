@@ -28,7 +28,39 @@ from f1.training.shared_base_lora import (
 )
 
 
-def install_refiner_training_autograd_patches(model: nn.Module, enable_grad_ckpt: bool = True) -> None:
+class _SliceModalityDispatcher:
+    """Bit-exact modality dispatcher for a contiguous token slice of a sorted sequence."""
+
+    def __init__(self, splits: list[int]) -> None:
+        self._splits = splits
+
+    @property
+    def group_size_cpu(self) -> list[int]:
+        return list(self._splits)
+
+    def dispatch(self, x: torch.Tensor) -> list[torch.Tensor]:
+        return list(torch.split(x, self._splits, dim=0))
+
+    def undispatch(self, *processed_groups: torch.Tensor) -> torch.Tensor:
+        return torch.cat(list(processed_groups), dim=0)
+
+
+def _slice_modality_splits(full_splits: list[int], start: int, end: int) -> list[int]:
+    out: list[int] = []
+    cur = 0
+    for sz in full_splits:
+        lo = max(start, cur)
+        hi = min(end, cur + sz)
+        out.append(max(0, hi - lo))
+        cur += sz
+    return out
+
+
+def install_refiner_training_autograd_patches(
+    model: nn.Module,
+    enable_grad_ckpt: bool = True,
+    mlp_chunk_tokens: int = 16384,
+) -> None:
     """Bypass @torch.compile / @magi_register_custom_op and wrap Ulysses CP collectives for magi2_refiner backward."""
     import inference.model.magi2_refiner as refiner_mod
     from inference.infra.distributed import psm
@@ -115,6 +147,49 @@ def install_refiner_training_autograd_patches(model: nn.Module, enable_grad_ckpt
         block.forward = _eager_refiner_block_forward  # type: ignore[assignment]
         block._f1_refiner_block_wrapped = True
 
+        # Bit-exact token-chunked checkpointed MLP wrapper: at 1080p (S_local=64,260),
+        # unchunked FP32 swiglu7 allocates ~21 GiB simultaneously while Attention activations
+        # are live; 16K-token chunks cut MLP transient peak to ~5.2 GiB (-16 GiB VRAM!).
+        if enable_grad_ckpt and mlp_chunk_tokens > 0:
+            for layer in block.layers:
+                mlp = getattr(layer, "mlp", None)
+                if mlp is None or getattr(mlp, "_f1_chunked_mlp_wrapped", False):
+                    continue
+                orig_mlp_fwd = mlp.forward
+
+                def _make_chunked_mlp(fn):
+                    def _chunked_mlp_fwd(x: torch.Tensor, modality_dispatcher: Any) -> torch.Tensor:
+                        if not torch.is_grad_enabled() or x.shape[0] <= mlp_chunk_tokens:
+                            return fn(x, modality_dispatcher)
+                        full_splits = (
+                            list(modality_dispatcher.group_size_cpu)
+                            if modality_dispatcher is not None and hasattr(modality_dispatcher, "group_size_cpu")
+                            else None
+                        )
+                        outs: list[torch.Tensor] = []
+                        n_tok = int(x.shape[0])
+                        for s0 in range(0, n_tok, mlp_chunk_tokens):
+                            s1 = min(s0 + mlp_chunk_tokens, n_tok)
+                            xc = x[s0:s1]
+                            sub_md = (
+                                _SliceModalityDispatcher(_slice_modality_splits(full_splits, s0, s1))
+                                if full_splits is not None
+                                else modality_dispatcher
+                            )
+                            outs.append(
+                                checkpoint(
+                                    lambda c, _md=sub_md: fn(c, _md),
+                                    xc,
+                                    use_reentrant=False,
+                                )
+                            )
+                        return torch.cat(outs, dim=0)
+
+                    return _chunked_mlp_fwd
+
+                mlp.forward = _make_chunked_mlp(orig_mlp_fwd)  # type: ignore[assignment]
+                mlp._f1_chunked_mlp_wrapped = True
+
     # Out-of-place PostAdapter scatter when grad enabled (avoids in-place view errors)
     post = getattr(model, "post_adapter", None)
     if post is not None and not getattr(post, "_f1_refiner_post_wrapped", False):
@@ -199,8 +274,9 @@ def attach_refiner_lora(
     alpha: Optional[float] = None,
     enable_grad_ckpt: bool = True,
     install_autograd_patches: bool = True,
+    include_critic: bool = False,
 ) -> SharedBaseLoRAController:
-    """Attach switchable ``student_low`` / ``critic`` LoRA banks onto 30-layer dense magi2_refiner."""
+    """Attach switchable ``student_low`` (and optional ``critic``) LoRA banks onto 30-layer dense magi2_refiner."""
     cfg = SharedBaseLoRAConfig(
         student_rank=rank,
         critic_rank=rank,
@@ -210,6 +286,7 @@ def attach_refiner_lora(
     )
     state = SharedBaseModeState(mode="off")
     ctrl = SharedBaseLoRAController(model=model, state=state, cfg=cfg)
+    adapter_names: tuple[str, ...] = ("student_low", "critic") if include_critic else ("student_low",)
 
     for p in model.parameters():
         p.requires_grad_(False)
@@ -224,7 +301,7 @@ def attach_refiner_lora(
             rank=rank,
             alpha=alpha,
             critic_rank=rank,
-            adapter_names=("student_low", "critic"),
+            adapter_names=adapter_names,
         )
         setattr(parent, attr, wrapped)
         ctrl.wrapped_modules.append(f"{prefix}.{attr}")

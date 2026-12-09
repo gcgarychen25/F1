@@ -104,6 +104,7 @@ def main() -> None:
 
     import sm80_patch
     from f1.training.refiner_lora import attach_refiner_lora
+    from f1.training.train_base_distill import OffloadedAdamW
 
     sm80_patch.apply_sm80_patches()
 
@@ -171,7 +172,7 @@ def main() -> None:
 
     ctrl.set_trainable_modes(["student_low"])
     ctrl.set_mode("student_low")
-    opt = torch.optim.AdamW(ctrl.adapter_parameters("student_low"), lr=args.lr, betas=(0.9, 0.95), weight_decay=0.01)
+    opt = OffloadedAdamW(ctrl.adapter_parameters("student_low"), lr=args.lr, betas=(0.9, 0.95), weight_decay=0.01)
 
     empty_audio = torch.zeros((1, 0, 64), dtype=torch.float32, device=device)
     empty_ref_audio = torch.zeros((1, 0, 64), dtype=torch.float32, device=device)
