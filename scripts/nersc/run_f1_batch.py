@@ -520,6 +520,7 @@ def main() -> None:
     parser.add_argument("--emb-dir", type=Path, default=BASE_DIR / "cache/text_embs_skip2")
     parser.add_argument("--start-idx", type=int, default=0)
     parser.add_argument("--end-idx", type=int, default=-1)
+    parser.add_argument("--slice", type=str, default="", help="Optional start:end prompt slice overriding --start-idx/--end-idx")
     parser.add_argument("--arms-json", type=str, default="", help="JSON list of arm dicts or path to .json file")
     parser.add_argument("--arm-name", type=str, default="default")
     parser.add_argument("--num-inference-steps", type=int, default=100)
@@ -610,6 +611,14 @@ def main() -> None:
         ]
 
     # Load prompts slice
+    if args.slice:
+        parts = args.slice.split(":")
+        if len(parts) != 2:
+            raise ValueError(f"Invalid --slice {args.slice!r}; expected 'start:end'")
+        if parts[0].strip():
+            args.start_idx = int(parts[0].strip())
+        if parts[1].strip():
+            args.end_idx = int(parts[1].strip())
     all_entries = json.loads(args.prompts_json.read_text(encoding="utf-8"))
     end_idx = len(all_entries) if args.end_idx < 0 else min(args.end_idx, len(all_entries))
     entries = all_entries[args.start_idx : end_idx]

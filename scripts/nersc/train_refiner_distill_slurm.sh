@@ -7,7 +7,8 @@
 #SBATCH --ntasks-per-node=1
 #SBATCH --cpus-per-task=128
 #SBATCH --gpus-per-node=4
-#SBATCH --time=02:00:00
+#SBATCH --time=08:30:00
+#SBATCH --signal=B:USR1@600
 #SBATCH --no-requeue
 #SBATCH --output=logs/f1-refiner-%x-%j.log
 
@@ -17,15 +18,37 @@ BASE_DIR="${BASE_DIR:-$PSCRATCH/f1}"
 TRACES_DIR="${TRACES_DIR:?Must set TRACES_DIR}"
 EMB_DIR="${EMB_DIR:-${BASE_DIR}/cache/text_embs_train_skip2}"
 SAVE_DIR="${SAVE_DIR:?Must set SAVE_DIR}"
+AUTO_RESUME="${AUTO_RESUME:-1}"
 EXTRA_ARGS="${EXTRA_ARGS:-}"
+if [[ "${AUTO_RESUME}" == "1" && "${EXTRA_ARGS}" != *"--auto-resume"* ]]; then
+    EXTRA_ARGS="--auto-resume ${EXTRA_ARGS}"
+fi
 
-export BASE_DIR TRACES_DIR EMB_DIR SAVE_DIR EXTRA_ARGS
+# Ensure SLURM_JOB_END_TIME (Unix epoch) is populated for WallClockGuard inside podman-hpc
+if [[ -z "${SLURM_JOB_END_TIME:-}" && -n "${SLURM_JOB_ID:-}" ]]; then
+    _end_iso="$(scontrol show job "${SLURM_JOB_ID}" 2>/dev/null | sed -n 's/.*EndTime=\([^ ]*\).*/\1/p' | head -n 1 || true)"
+    if [[ -n "${_end_iso}" && "${_end_iso}" != "Unknown" ]]; then
+        SLURM_JOB_END_TIME="$(date -d "${_end_iso}" +%s 2>/dev/null || true)"
+    fi
+fi
+
+export BASE_DIR TRACES_DIR EMB_DIR SAVE_DIR AUTO_RESUME EXTRA_ARGS
+export SLURM_JOB_END_TIME="${SLURM_JOB_END_TIME:-}"
 export MASTER_ADDR="$(scontrol show hostnames "$SLURM_JOB_NODELIST" | head -n 1)"
 export MASTER_PORT="$((29600 + (SLURM_JOB_ID % 1000)))"
 
 mkdir -p "${BASE_DIR}/logs" "${SAVE_DIR}"
 
-echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] F1 Refiner Train Job=${SLURM_JOB_ID} traces=${TRACES_DIR} save=${SAVE_DIR}"
+echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] F1 Refiner Train Job=${SLURM_JOB_ID} auto_resume=${AUTO_RESUME} end_time=${SLURM_JOB_END_TIME:-unset} traces=${TRACES_DIR} save=${SAVE_DIR}"
+
+SRUN_PID=""
+forward_usr1() {
+    echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] Received SIGUSR1 (pre-wall-limit warning); forwarding to srun (pid=${SRUN_PID})..."
+    if [[ -n "${SRUN_PID}" ]]; then
+        kill -USR1 "${SRUN_PID}" 2>/dev/null || true
+    fi
+}
+trap forward_usr1 USR1
 
 srun --nodes="$SLURM_JOB_NUM_NODES" \
      --ntasks-per-node=1 \
@@ -51,6 +74,7 @@ srun --nodes="$SLURM_JOB_NUM_NODES" \
             -e SLURM_JOB_ID="${SLURM_JOB_ID}" \
             -e SLURM_NODEID="${SLURM_NODEID}" \
             -e SLURM_JOB_NUM_NODES="${SLURM_JOB_NUM_NODES}" \
+            -e SLURM_JOB_END_TIME="${SLURM_JOB_END_TIME:-}" \
             -e MASTER_ADDR="${MASTER_ADDR}" \
             -e MASTER_PORT="${MASTER_PORT}" \
             -e BASE_DIR="${BASE_DIR}" \
@@ -59,6 +83,7 @@ srun --nodes="$SLURM_JOB_NUM_NODES" \
             -e MAGI2_DISABLE_MAGI_COMPILE=1 \
             -e F1_REFINER_TRAIN=1 \
             -e PYTHONFAULTHANDLER=1 \
+            -e TORCH_DISABLE_ADDR2LINE=1 \
             -e TRACES_DIR="${TRACES_DIR}" \
             -e EMB_DIR="${EMB_DIR}" \
             -e SAVE_DIR="${SAVE_DIR}" \
@@ -89,6 +114,19 @@ srun --nodes="$SLURM_JOB_NUM_NODES" \
                     --save-dir "${SAVE_DIR}" \
                     ${EXTRA_ARGS}
             '\''
-     '
+     ' &
+SRUN_PID=$!
+while true; do
+    set +e
+    wait "${SRUN_PID}"
+    RC=$?
+    set -e
+    if ! kill -0 "${SRUN_PID}" 2>/dev/null; then
+        break
+    fi
+done
+if [[ "${RC}" -ne 0 ]]; then
+    exit "${RC}"
+fi
 
 echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] F1 Refiner Train Job=${SLURM_JOB_ID} complete."

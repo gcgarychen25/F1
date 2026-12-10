@@ -34,7 +34,8 @@ import torch.nn.functional as F
 BASE_DIR = Path(os.environ.get("BASE_DIR", os.path.join(os.environ.get("PSCRATCH", "."), "f1")))
 REPO_DIR = Path(os.environ.get("MAGI2_REPO_DIR", str(BASE_DIR / "MAGI-2-preview")))
 
-for p in (str(REPO_DIR), str(BASE_DIR / "scripts"), str(BASE_DIR)):
+_SCRIPT_ROOT = Path(__file__).resolve().parents[2]
+for p in (str(_SCRIPT_ROOT), str(REPO_DIR), str(BASE_DIR / "scripts"), str(BASE_DIR)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
@@ -97,14 +98,33 @@ def main() -> None:
     parser.add_argument("--refiner-radius", type=str, default="1,1,1", help="Locked 3D block-grid window radius rt,rh,rw")
     parser.add_argument("--random-noise-prob", type=float, default=0.0, help="Prob of fresh Gaussian noise instead of Teacher refiner_seed")
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--auto-resume", action="store_true", help="Resume from latest complete ckpt_step* checkpoint in --save-dir")
+    parser.add_argument("--max-checkpoints", type=int, default=2, help="Max rolling ckpt_step* checkpoints to keep on disk")
+    parser.add_argument("--wall-budget-seconds", type=int, default=0, help="Optional explicit wall-clock budget in seconds (0 = SLURM_JOB_END_TIME only)")
+    parser.add_argument("--exit-margin-seconds", type=int, default=600, help="Minimum safety reserve seconds before wall-clock deadline")
+    parser.add_argument("--no-divergence-abort", action="store_true", help="Warn instead of aborting on NaN/Inf or loss explosion")
     args = parser.parse_args()
 
     os.environ["MAGI2_DISABLE_MAGI_COMPILE"] = "1"
     os.environ["F1_REFINER_TRAIN"] = "1"
 
     import sm80_patch
+    from f1.training.hpc_safety import (
+        Step10ETAChecker,
+        WallClockGuard,
+        atomic_relative_symlink,
+        atomic_torch_save,
+        atomic_write_json,
+        check_divergence,
+        commit_checkpoint_dir,
+        find_latest_complete_checkpoint,
+        gather_offloaded_adamw_state,
+        load_offloaded_adamw_state,
+        prepare_tmp_checkpoint_dir,
+        prune_old_checkpoints,
+    )
     from f1.training.refiner_lora import attach_refiner_lora
-    from f1.training.train_base_distill import OffloadedAdamW
+    from f1.training.shared_base_lora import OffloadedAdamW
 
     sm80_patch.apply_sm80_patches()
 
@@ -137,7 +157,22 @@ def main() -> None:
     _sync()
     t_load = time.perf_counter() - t_load0
 
-    if args.init_adapter_pt is not None and args.init_adapter_pt.is_file():
+    resume_dir_list: list[str] = [""]
+    if args.auto_resume and rank == 0:
+        found_ckpt = find_latest_complete_checkpoint(args.save_dir, stage="refiner")
+        if found_ckpt is not None:
+            resume_dir_list[0] = str(found_ckpt[0])
+    dist.broadcast_object_list(resume_dir_list, src=0)
+    resume_dir: Path | None = Path(resume_dir_list[0]) if resume_dir_list[0] else None
+
+    if resume_dir is not None:
+        load_info = ctrl.load_adapters_distributed(resume_dir / "adapters.pt")
+        if rank == 0:
+            print(
+                f"[f1-refiner-train] Auto-resumed Refiner adapters from {resume_dir / 'adapters.pt'}: {load_info}",
+                flush=True,
+            )
+    elif args.init_adapter_pt is not None and args.init_adapter_pt.is_file():
         load_info = ctrl.load_adapters_distributed(args.init_adapter_pt)
         if rank == 0:
             print(f"[f1-refiner-train] Resumed Refiner adapters from {args.init_adapter_pt}: {load_info}", flush=True)
@@ -192,8 +227,132 @@ def main() -> None:
 
     rng = random.Random(args.seed)
     metrics_log: list[dict[str, Any]] = []
+    start_step = 0
+    init_loss: float | None = None
 
-    for step in range(args.steps):
+    if resume_dir is not None:
+        tstate_path = resume_dir / "trainer_state.pt"
+        tstate = torch.load(tstate_path, map_location="cpu", weights_only=False)
+        start_step = int(tstate["next_step"])
+        init_loss = tstate.get("init_loss", None)
+        if tstate.get("opt") is not None:
+            load_offloaded_adamw_state(opt, model, tstate["opt"], rank=rank)
+        if rank == 0:
+            if tstate.get("rng_state") is not None:
+                rng.setstate(tstate["rng_state"])
+            if isinstance(tstate.get("metrics_log"), list):
+                metrics_log = list(tstate["metrics_log"])
+            print(
+                f"[f1-refiner-train] Restored trainer_state from {tstate_path}: "
+                f"start_step={start_step}/{args.steps} init_loss={init_loss} log_entries={len(metrics_log)}",
+                flush=True,
+            )
+        if start_step >= args.steps:
+            if rank == 0:
+                atomic_relative_symlink(
+                    f"{resume_dir.name}/adapters.pt",
+                    args.save_dir / "adapters_refiner_final.pt",
+                )
+                print(
+                    f"[f1-refiner-train] Refiner training already complete ({start_step}/{args.steps}); exiting cleanly.",
+                    flush=True,
+                )
+            dist.barrier()
+            dist.destroy_process_group()
+            return
+
+    def _save_rolling_checkpoint(
+        completed_step: int,
+        rec: dict[str, Any],
+        *,
+        is_final: bool,
+        reason: str,
+    ) -> float:
+        t_s0 = time.perf_counter()
+        tmp_dir, final_dir = prepare_tmp_checkpoint_dir(args.save_dir, completed_step, rank=rank)
+        dist.barrier()
+        ctrl.save_adapters_distributed(tmp_dir / "adapters.pt")
+        opt_sd = gather_offloaded_adamw_state(opt, model, dist_mod=dist, rank=rank)
+        if rank == 0:
+            tstate_obj: dict[str, Any] = {
+                "stage": "refiner",
+                "next_step": int(completed_step),
+                "total_steps": int(args.steps),
+                "init_loss": init_loss,
+                "rng_state": rng.getstate(),
+                "metrics_log": metrics_log,
+                "opt": opt_sd,
+            }
+            atomic_torch_save(tstate_obj, tmp_dir / "trainer_state.pt")
+        commit_checkpoint_dir(
+            tmp_dir,
+            final_dir,
+            step=completed_step,
+            stage="refiner",
+            files=["adapters.pt", "trainer_state.pt"],
+            metrics=rec,
+            extra_meta={"is_final": bool(is_final), "reason": reason},
+            dist_mod=dist,
+            rank=rank,
+        )
+        pruned: list[Path] = []
+        if rank == 0:
+            rel_target = f"{final_dir.name}/adapters.pt"
+            atomic_relative_symlink(
+                rel_target,
+                args.save_dir / f"adapters_refiner_step{completed_step:05d}.pt",
+            )
+            if is_final:
+                atomic_relative_symlink(
+                    rel_target,
+                    args.save_dir / "adapters_refiner_final.pt",
+                )
+            atomic_write_json(args.save_dir / "train_log_refiner.json", metrics_log)
+            pruned = prune_old_checkpoints(
+                args.save_dir,
+                max_checkpoints=args.max_checkpoints,
+                stage="refiner",
+                keep_steps=[completed_step] if is_final else None,
+            )
+        dist.barrier()
+        save_s = time.perf_counter() - t_s0
+        if rank == 0:
+            print(
+                f"[f1-refiner-train][ckpt] Committed {final_dir.name} (step={completed_step}/{args.steps}, "
+                f"reason={reason}, final={is_final}, save_s={save_s:.2f}s, pruned={len(pruned)})",
+                flush=True,
+            )
+        return save_s
+
+    wall_guard = WallClockGuard(
+        wall_budget_seconds=args.wall_budget_seconds,
+        min_margin_seconds=args.exit_margin_seconds,
+        install_signals=True,
+    )
+    eta_checker = Step10ETAChecker(start_step=start_step, total_steps=args.steps)
+    last_saved_step = start_step
+    last_rec: dict[str, Any] = metrics_log[-1] if metrics_log else {}
+    if rank == 0:
+        print(
+            f"[f1-refiner-train][hpc-safety] {wall_guard.summary()} | auto_resume={args.auto_resume} "
+            f"max_checkpoints={args.max_checkpoints} start_step={start_step}/{args.steps}",
+            flush=True,
+        )
+
+    for step in range(start_step, args.steps):
+        pre_exit, pre_reason = wall_guard.should_exit_distributed(dist, device=device)
+        if pre_exit:
+            if rank == 0:
+                print(
+                    f"[f1-refiner-train][hpc-safety] Early exit triggered before step {step + 1}/{args.steps} ({pre_reason})",
+                    flush=True,
+                )
+            if step > last_saved_step:
+                save_s = _save_rolling_checkpoint(step, last_rec, is_final=False, reason=pre_reason)
+                wall_guard.record_save(save_s)
+                last_saved_step = step
+            break
+
         torch.cuda.reset_peak_memory_stats()
         ts0 = time.perf_counter()
 
@@ -282,18 +441,52 @@ def main() -> None:
             "peak_gb": round(torch.cuda.max_memory_allocated() / (1024 ** 3), 2),
         }
         metrics_log.append(rec)
+        last_rec = rec
+        wall_guard.record_step(rec["step_s"], warmup=(step - start_step < 2))
+
+        cur_loss = float(rec["loss_total"])
+        cur_gnorm = float(rec["gnorm"])
+        if init_loss is None and math.isfinite(cur_loss) and cur_loss > 0.0:
+            init_loss = cur_loss
+        div_msg = check_divergence(
+            cur_loss,
+            cur_gnorm,
+            step=step,
+            init_loss=init_loss,
+            abort=not args.no_divergence_abort,
+        )
+        if div_msg is not None and rank == 0:
+            print(f"[f1-refiner-train][hpc-safety][WARNING] {div_msg}", flush=True)
+
+        eta_rep = eta_checker.update(step=step, step_s=rec["step_s"], deadline=wall_guard.deadline)
+        if eta_rep is not None and rank == 0:
+            print(eta_rep["message"], flush=True)
+
         if rank == 0:
-            if step < 6 or (step + 1) % 10 == 0 or step == args.steps - 1:
+            if step < start_step + 6 or (step + 1) % 10 == 0 or step == args.steps - 1:
                 print(f"[f1-refiner-train {step + 1}/{args.steps}] {rec}", flush=True)
-        if (step + 1) % args.save_every == 0 or step == args.steps - 1:
-            ckpt_path = args.save_dir / f"adapters_refiner_step{step + 1:05d}.pt"
-            ctrl.save_adapters_distributed(ckpt_path)
-            if rank == 0:
-                (args.save_dir / "train_log_refiner.json").write_text(
-                    json.dumps(metrics_log, indent=2) + "\n", encoding="utf-8"
-                )
+
+        completed_step = step + 1
+        is_final = completed_step >= args.steps
+        is_periodic = args.save_every > 0 and (completed_step % args.save_every == 0)
+        post_exit, post_reason = (False, "") if is_final else wall_guard.should_exit_distributed(dist, device=device)
+
+        if is_periodic or is_final or post_exit:
+            reason = "final" if is_final else (post_reason if post_exit else "periodic")
+            save_s = _save_rolling_checkpoint(completed_step, rec, is_final=is_final, reason=reason)
+            wall_guard.record_save(save_s)
+            last_saved_step = completed_step
+            if post_exit and not is_final:
+                if rank == 0:
+                    print(
+                        f"[f1-refiner-train][hpc-safety] Saved atomic early-exit checkpoint at step "
+                        f"{completed_step}/{args.steps} ({post_reason}); exiting cleanly.",
+                        flush=True,
+                    )
+                break
         dist.barrier()
 
+    wall_guard.restore_signal_handlers()
     dist.destroy_process_group()
 
 

@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # Pre-encode F1 training prompt corpora (f1_train1000.json / f1_train10k.json) once on 1x A100-80GB.
-# At ~0.13 s/prompt with fla 0.6.1 Qwen3.5-27B (skip_layer=2), 1,000 prompts finish in ~3 min (~0.012 node-hrs)!
+# At ~0.13-0.18 s/prompt with fla 0.6.1 Qwen3.5-27B (skip_layer=2), 10,000 prompts take ~25-30 min,
+# so qos=regular + 01:00:00 avoids hitting the 30-min debug wall limit.
 # Pass -A <NERSC_ACCOUNT> or set SBATCH_ACCOUNT before submitting
-#SBATCH --qos=debug
+#SBATCH --qos=regular
 #SBATCH --constraint=gpu&hbm80g
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=32
 #SBATCH --gpus=1
-#SBATCH --time=00:25:00
+#SBATCH --time=01:00:00
 #SBATCH --output=logs/f1-preencode-%x-%j.log
 
 set -euo pipefail

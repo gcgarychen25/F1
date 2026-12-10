@@ -29,9 +29,12 @@ import torch.distributed as dist
 BASE_DIR = Path(os.environ.get("BASE_DIR", os.path.join(os.environ.get("PSCRATCH", "."), "f1")))
 REPO_DIR = Path(os.environ.get("MAGI2_REPO_DIR", str(BASE_DIR / "MAGI-2-preview")))
 
-for p in (str(REPO_DIR), str(BASE_DIR / "scripts"), str(BASE_DIR)):
+_SCRIPT_ROOT = Path(__file__).resolve().parents[2]
+for p in (str(_SCRIPT_ROOT), str(REPO_DIR), str(BASE_DIR / "scripts"), str(BASE_DIR)):
     if p not in sys.path:
         sys.path.insert(0, p)
+
+from f1.training.shared_base_lora import OffloadedAdamW  # noqa: E402
 
 
 def _sync() -> None:
@@ -114,77 +117,6 @@ def _cosine_lr(step: int, total_steps: int, base_lr: float, warmup_steps: int = 
     return base_lr * (0.1 + 0.9 * 0.5 * (1.0 + math.cos(math.pi * min(1.0, prog))))
 
 
-class OffloadedAdamW:
-    """Bit-exact FP32 AdamW storing optimizer moments in CPU RAM (0.0 GB GPU optimizer VRAM).
-
-    Skips allocating first-moment ``exp_avg`` completely when ``beta1 == 0.0`` (Atlas App. B.5).
-    Streams one tiny LoRA parameter (<5 MB) at a time onto GPU during step (~0.15s total).
-    """
-
-    def __init__(
-        self,
-        params: list[torch.nn.Parameter],
-        lr: float = 5e-5,
-        betas: tuple[float, float] = (0.0, 0.999),
-        weight_decay: float = 0.0,
-        eps: float = 1e-8,
-    ) -> None:
-        self.param_groups = [
-            {"params": list(params), "lr": float(lr), "betas": betas, "weight_decay": float(weight_decay), "eps": float(eps)}
-        ]
-        self._state: dict[int, dict[str, Any]] = {}
-
-    def zero_grad(self, set_to_none: bool = True) -> None:
-        for pg in self.param_groups:
-            for p in pg["params"]:
-                if set_to_none:
-                    p.grad = None
-                elif p.grad is not None:
-                    p.grad.zero_()
-
-    @torch.no_grad()
-    def step(self) -> None:
-        for pg in self.param_groups:
-            lr = float(pg["lr"])
-            beta1, beta2 = float(pg["betas"][0]), float(pg["betas"][1])
-            wd = float(pg["weight_decay"])
-            eps = float(pg["eps"])
-            for p in pg["params"]:
-                if p.grad is None:
-                    continue
-                g = p.grad.float()
-                pid = id(p)
-                st = self._state.get(pid)
-                if st is None:
-                    st = {
-                        "step": 0,
-                        "v": torch.zeros(p.shape, dtype=torch.float32, device="cpu"),
-                    }
-                    if beta1 > 0.0:
-                        st["m"] = torch.zeros(p.shape, dtype=torch.float32, device="cpu")
-                    self._state[pid] = st
-                st["step"] += 1
-                t_step = st["step"]
-
-                if wd != 0.0:
-                    p.mul_(1.0 - lr * wd)
-
-                v_gpu = st["v"].to(device=p.device, non_blocking=True)
-                v_gpu.mul_(beta2).addcmul_(g, g, value=1.0 - beta2)
-                bc2 = 1.0 - (beta2 ** t_step)
-                denom = (v_gpu / bc2).sqrt_().add_(eps)
-
-                if beta1 > 0.0:
-                    m_gpu = st["m"].to(device=p.device, non_blocking=True)
-                    m_gpu.mul_(beta1).add_(g, alpha=1.0 - beta1)
-                    bc1 = 1.0 - (beta1 ** t_step)
-                    p.addcdiv_(m_gpu, denom, value=-lr / bc1)
-                    st["m"].copy_(m_gpu, non_blocking=False)
-                else:
-                    p.addcdiv_(g, denom, value=-lr)
-                st["v"].copy_(v_gpu, non_blocking=False)
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description="F1 Base DiT Shared-Base Multi-LoRA Trainer")
     parser.add_argument("--stage", choices=["warmstart", "dmd2"], required=True)
@@ -221,6 +153,11 @@ def main() -> None:
     parser.add_argument("--sparse-rw", type=int, default=2)
     parser.add_argument("--prompts-json", type=Path, default=None, help="Optional large prompt pool (e.g. f1_train10k.json) for prompt-only DMD2")
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--auto-resume", action="store_true", help="Resume from latest complete ckpt_step* checkpoint in --save-dir")
+    parser.add_argument("--max-checkpoints", type=int, default=2, help="Max rolling ckpt_step* checkpoints to keep on disk")
+    parser.add_argument("--wall-budget-seconds", type=int, default=0, help="Optional explicit wall-clock budget in seconds (0 = SLURM_JOB_END_TIME only)")
+    parser.add_argument("--exit-margin-seconds", type=int, default=600, help="Minimum safety reserve seconds before wall-clock deadline")
+    parser.add_argument("--no-divergence-abort", action="store_true", help="Warn instead of aborting on NaN/Inf or loss explosion")
     args = parser.parse_args()
 
     os.environ["MAGI2_MHC_BACKEND"] = "torch"
@@ -228,6 +165,20 @@ def main() -> None:
 
     import sm80_patch
     import sparse_attn_patch
+    from f1.training.hpc_safety import (
+        Step10ETAChecker,
+        WallClockGuard,
+        atomic_relative_symlink,
+        atomic_torch_save,
+        atomic_write_json,
+        check_divergence,
+        commit_checkpoint_dir,
+        find_latest_complete_checkpoint,
+        gather_offloaded_adamw_state,
+        load_offloaded_adamw_state,
+        prepare_tmp_checkpoint_dir,
+        prune_old_checkpoints,
+    )
     from f1.training.shared_base_lora import (
         CriticMultiLayerGANHead,
         SharedBaseLoRAConfig,
@@ -285,7 +236,22 @@ def main() -> None:
         else None
     )
 
-    if args.init_adapter_pt is not None and args.init_adapter_pt.is_file():
+    resume_dir_list: list[str] = [""]
+    if args.auto_resume and rank == 0:
+        found_ckpt = find_latest_complete_checkpoint(args.save_dir, stage=args.stage)
+        if found_ckpt is not None:
+            resume_dir_list[0] = str(found_ckpt[0])
+    dist.broadcast_object_list(resume_dir_list, src=0)
+    resume_dir: Path | None = Path(resume_dir_list[0]) if resume_dir_list[0] else None
+
+    if resume_dir is not None:
+        load_info = ctrl.load_adapters_distributed(resume_dir / "adapters.pt", gan_head=gan_head)
+        if rank == 0:
+            print(
+                f"[f1-train] Auto-resumed adapters from {resume_dir / 'adapters.pt'}: {load_info}",
+                flush=True,
+            )
+    elif args.init_adapter_pt is not None and args.init_adapter_pt.is_file():
         load_info = ctrl.load_adapters_distributed(args.init_adapter_pt, gan_head=gan_head)
         if rank == 0:
             print(
@@ -366,8 +332,158 @@ def main() -> None:
 
     rng = random.Random(args.seed)
     metrics_log: list[dict[str, Any]] = []
+    start_step = 0
+    init_loss: float | None = None
 
-    for step in range(args.steps):
+    if resume_dir is not None:
+        tstate_path = resume_dir / "trainer_state.pt"
+        tstate = torch.load(tstate_path, map_location="cpu", weights_only=False)
+        start_step = int(tstate["next_step"])
+        init_loss = tstate.get("init_loss", None)
+        if tstate.get("opt_high") is not None:
+            load_offloaded_adamw_state(opt_high, model, tstate["opt_high"], rank=rank)
+        if tstate.get("opt_low") is not None:
+            load_offloaded_adamw_state(opt_low, model, tstate["opt_low"], rank=rank)
+        if tstate.get("opt_critic") is not None:
+            load_offloaded_adamw_state(opt_critic, model, tstate["opt_critic"], rank=rank)
+        if opt_gan is not None and tstate.get("opt_gan") is not None:
+            opt_gan.load_state_dict(tstate["opt_gan"])
+        if rank == 0:
+            if tstate.get("rng_state") is not None:
+                rng.setstate(tstate["rng_state"])
+            if isinstance(tstate.get("metrics_log"), list):
+                metrics_log = list(tstate["metrics_log"])
+            print(
+                f"[f1-train] Restored trainer_state from {tstate_path}: "
+                f"start_step={start_step}/{args.steps} init_loss={init_loss} log_entries={len(metrics_log)}",
+                flush=True,
+            )
+        if (
+            not sparse_activated
+            and args.sparse_curriculum_start >= 0.0
+            and float(start_step) >= args.sparse_curriculum_start * float(args.steps)
+        ):
+            sparse_attn_patch.configure_base_sparse_attention(
+                mode="audio_preserving", rt=args.sparse_rt, rh=args.sparse_rh, rw=args.sparse_rw
+            )
+            sparse_activated = True
+        if start_step >= args.steps:
+            if rank == 0:
+                atomic_relative_symlink(
+                    f"{resume_dir.name}/adapters.pt",
+                    args.save_dir / f"adapters_{args.stage}_final.pt",
+                )
+                print(
+                    f"[f1-train] Stage {args.stage} already complete ({start_step}/{args.steps}); exiting cleanly.",
+                    flush=True,
+                )
+            dist.barrier()
+            dist.destroy_process_group()
+            return
+
+    def _save_rolling_checkpoint(
+        completed_step: int,
+        rec: dict[str, Any],
+        *,
+        is_final: bool,
+        reason: str,
+    ) -> float:
+        t_s0 = time.perf_counter()
+        tmp_dir, final_dir = prepare_tmp_checkpoint_dir(args.save_dir, completed_step, rank=rank)
+        dist.barrier()
+        extra_r0 = (
+            {"__f1_gan_head__": {k: v.detach().cpu() for k, v in gan_head.state_dict().items()}}
+            if gan_head is not None
+            else None
+        )
+        ctrl.save_adapters_distributed(tmp_dir / "adapters.pt", extra_rank0=extra_r0)
+        opt_high_sd = gather_offloaded_adamw_state(opt_high, model, dist_mod=dist, rank=rank)
+        opt_low_sd = gather_offloaded_adamw_state(opt_low, model, dist_mod=dist, rank=rank)
+        opt_critic_sd = gather_offloaded_adamw_state(opt_critic, model, dist_mod=dist, rank=rank)
+        if rank == 0:
+            tstate_obj: dict[str, Any] = {
+                "stage": args.stage,
+                "next_step": int(completed_step),
+                "total_steps": int(args.steps),
+                "init_loss": init_loss,
+                "sparse_activated": bool(sparse_activated),
+                "rng_state": rng.getstate(),
+                "metrics_log": metrics_log,
+                "opt_high": opt_high_sd,
+                "opt_low": opt_low_sd,
+                "opt_critic": opt_critic_sd,
+                "opt_gan": opt_gan.state_dict() if opt_gan is not None else None,
+            }
+            atomic_torch_save(tstate_obj, tmp_dir / "trainer_state.pt")
+        commit_checkpoint_dir(
+            tmp_dir,
+            final_dir,
+            step=completed_step,
+            stage=args.stage,
+            files=["adapters.pt", "trainer_state.pt"],
+            metrics=rec,
+            extra_meta={"is_final": bool(is_final), "reason": reason},
+            dist_mod=dist,
+            rank=rank,
+        )
+        pruned: list[Path] = []
+        if rank == 0:
+            rel_target = f"{final_dir.name}/adapters.pt"
+            atomic_relative_symlink(
+                rel_target,
+                args.save_dir / f"adapters_{args.stage}_step{completed_step:05d}.pt",
+            )
+            if is_final:
+                atomic_relative_symlink(
+                    rel_target,
+                    args.save_dir / f"adapters_{args.stage}_final.pt",
+                )
+            atomic_write_json(args.save_dir / f"train_log_{args.stage}.json", metrics_log)
+            pruned = prune_old_checkpoints(
+                args.save_dir,
+                max_checkpoints=args.max_checkpoints,
+                stage=args.stage,
+                keep_steps=[completed_step] if is_final else None,
+            )
+        dist.barrier()
+        save_s = time.perf_counter() - t_s0
+        if rank == 0:
+            print(
+                f"[f1-train][ckpt] Committed {final_dir.name} (step={completed_step}/{args.steps}, "
+                f"reason={reason}, final={is_final}, save_s={save_s:.2f}s, pruned={len(pruned)})",
+                flush=True,
+            )
+        return save_s
+
+    wall_guard = WallClockGuard(
+        wall_budget_seconds=args.wall_budget_seconds,
+        min_margin_seconds=args.exit_margin_seconds,
+        install_signals=True,
+    )
+    eta_checker = Step10ETAChecker(start_step=start_step, total_steps=args.steps)
+    last_saved_step = start_step
+    last_rec: dict[str, Any] = metrics_log[-1] if metrics_log else {}
+    if rank == 0:
+        print(
+            f"[f1-train][hpc-safety] {wall_guard.summary()} | auto_resume={args.auto_resume} "
+            f"max_checkpoints={args.max_checkpoints} start_step={start_step}/{args.steps}",
+            flush=True,
+        )
+
+    for step in range(start_step, args.steps):
+        pre_exit, pre_reason = wall_guard.should_exit_distributed(dist, device=device)
+        if pre_exit:
+            if rank == 0:
+                print(
+                    f"[f1-train][hpc-safety] Early exit triggered before step {step + 1}/{args.steps} ({pre_reason})",
+                    flush=True,
+                )
+            if step > last_saved_step:
+                save_s = _save_rolling_checkpoint(step, last_rec, is_final=False, reason=pre_reason)
+                wall_guard.record_save(save_s)
+                last_saved_step = step
+            break
+
         ts0 = time.perf_counter()
         # Optional 70% Dense -> 30% AP79 sparse curriculum switch
         if (
@@ -705,23 +821,62 @@ def main() -> None:
         rec["step_s"] = round(time.perf_counter() - ts0, 3)
         rec["peak_gb"] = round(torch.cuda.max_memory_allocated() / (1024 ** 3), 2)
         metrics_log.append(rec)
-        if rank == 0:
-            if step < 5 or (step + 1) % 10 == 0 or step == args.steps - 1:
-                print(f"[f1-train][{args.stage} {step + 1}/{args.steps}] {rec}", flush=True)
-        if (step + 1) % args.save_every == 0 or step == args.steps - 1:
-            ckpt_path = args.save_dir / f"adapters_{args.stage}_step{step + 1:05d}.pt"
-            extra_r0 = (
-                {"__f1_gan_head__": {k: v.detach().cpu() for k, v in gan_head.state_dict().items()}}
-                if gan_head is not None
-                else None
+        last_rec = rec
+        wall_guard.record_step(rec["step_s"], warmup=(step - start_step < 2))
+
+        cur_loss = float(rec["loss_total"])
+        cur_gnorm = float(rec.get("gnorm", rec.get("critic_gnorm", 0.0)))
+        if init_loss is None and math.isfinite(cur_loss) and cur_loss > 0.0:
+            init_loss = cur_loss
+        div_msg = check_divergence(
+            cur_loss,
+            cur_gnorm,
+            step=step,
+            init_loss=init_loss,
+            abort=not args.no_divergence_abort,
+        )
+        if div_msg is not None and rank == 0:
+            print(f"[f1-train][hpc-safety][WARNING] {div_msg}", flush=True)
+        if args.stage == "dmd2" and rec.get("student_updated"):
+            div_stu = check_divergence(
+                float(rec["dmd2_loss_total"]),
+                float(rec["gnorm"]),
+                step=step,
+                init_loss=None,
+                abort=not args.no_divergence_abort,
             )
-            ctrl.save_adapters_distributed(ckpt_path, extra_rank0=extra_r0)
-            if rank == 0:
-                (args.save_dir / f"train_log_{args.stage}.json").write_text(
-                    json.dumps(metrics_log, indent=2) + "\n", encoding="utf-8"
-                )
+            if div_stu is not None and rank == 0:
+                print(f"[f1-train][hpc-safety][WARNING] {div_stu}", flush=True)
+
+        eta_rep = eta_checker.update(step=step, step_s=rec["step_s"], deadline=wall_guard.deadline)
+        if eta_rep is not None and rank == 0:
+            print(eta_rep["message"], flush=True)
+
+        if rank == 0:
+            if step < start_step + 5 or (step + 1) % 10 == 0 or step == args.steps - 1:
+                print(f"[f1-train][{args.stage} {step + 1}/{args.steps}] {rec}", flush=True)
+
+        completed_step = step + 1
+        is_final = completed_step >= args.steps
+        is_periodic = args.save_every > 0 and (completed_step % args.save_every == 0)
+        post_exit, post_reason = (False, "") if is_final else wall_guard.should_exit_distributed(dist, device=device)
+
+        if is_periodic or is_final or post_exit:
+            reason = "final" if is_final else (post_reason if post_exit else "periodic")
+            save_s = _save_rolling_checkpoint(completed_step, rec, is_final=is_final, reason=reason)
+            wall_guard.record_save(save_s)
+            last_saved_step = completed_step
+            if post_exit and not is_final:
+                if rank == 0:
+                    print(
+                        f"[f1-train][hpc-safety] Saved atomic early-exit checkpoint at step "
+                        f"{completed_step}/{args.steps} ({post_reason}); exiting cleanly.",
+                        flush=True,
+                    )
+                break
         dist.barrier()
 
+    wall_guard.restore_signal_handlers()
     dist.destroy_process_group()
 
 
