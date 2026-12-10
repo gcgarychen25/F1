@@ -1048,10 +1048,15 @@ def main() -> None:
                         payload["traj_schema_version"] = 2
                         payload.update(traj_extras[bi])
                         payload["metadata"] = {
-                            "raw_prompt_en": str(e.get("raw_prompt_en", "")),
+                            "raw_prompt_en": str(e.get("raw_prompt_en", e.get("raw_prompt_vision", ""))),
+                            "raw_prompt_vision": str(e.get("raw_prompt_vision", "")),
+                            "raw_prompt_audio": str(e.get("raw_prompt_audio", "")),
                             "source_dataset": str(e.get("source_dataset", e.get("source_benchmark", ""))),
+                            "source_id": str(e.get("source_id", "")),
                             "category": str(e.get("category", "")),
+                            "sub_tag": str(e.get("sub_tag", "")),
                             "director_format": str(e.get("director_format", "")),
+                            "quality_score": float(e.get("quality_score", 0.0) or 0.0),
                             "teacher_steps": int(steps),
                             "teacher_shift": float(eval_cfg.shift),
                             "cfg_drop_t": float(cfg_drop_t),
@@ -1286,9 +1291,15 @@ def main() -> None:
                         step_ctr["n"] += 1
                         if idx_cur == target_mid:
                             t_sc = float(timestep.reshape(-1)[0].item()) if isinstance(timestep, torch.Tensor) else float(timestep)
+                            ts_arr = getattr(sched_self, "timesteps", None)
+                            if ts_arr is not None and (idx_cur + 1) < len(ts_arr):
+                                t_next_sc = float(ts_arr[idx_cur + 1].item()) if isinstance(ts_arr[idx_cur + 1], torch.Tensor) else float(ts_arr[idx_cur + 1])
+                            else:
+                                t_next_sc = 0.0
                             lat_next = out[0] if isinstance(out, tuple) else out
                             ref_mid_capture["refiner_mid_step_idx"] = int(idx_cur)
-                            ref_mid_capture["refiner_mid_t"] = round(t_sc / 1000.0, 6)
+                            ref_mid_capture["refiner_mid_input_t"] = round(t_sc / 1000.0, 6)
+                            ref_mid_capture["refiner_mid_t"] = round(t_next_sc / 1000.0, 6)
                             ref_mid_capture["refiner_mid_video_latent"] = lat_next.detach().cpu().to(torch.bfloat16)
                         return out
 
