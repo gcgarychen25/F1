@@ -116,6 +116,28 @@ def _pad_txt_batch(txt_list: list[torch.Tensor]) -> tuple[torch.Tensor, torch.Te
     return torch.cat(padded, dim=0), torch.tensor(lens, device=txt_list[0].device, dtype=torch.int64)
 
 
+def _select_trajectory_knot_indices(t_norms: list[float], num_knots: int) -> list[int]:
+    """Select sorted unique ODE step indices spanning both uniform-in-t and step-space milestones.
+
+    Always includes step 0 (t=1.0), exact midpoint closest to t=0.5, and quarter-step milestones
+    so downstream distillation can supervise 2/4/8/10-step schedules and analyze curvature without
+    re-running the 50-step Teacher.
+    """
+    steps = len(t_norms)
+    if num_knots <= 0 or steps == 0:
+        return []
+    chosen: set[int] = {0}
+    mid_idx = min(range(steps), key=lambda k: abs(t_norms[k] - 0.5))
+    chosen.add(mid_idx)
+    for frac in (0.25, 0.50, 0.75):
+        chosen.add(min(steps - 1, max(0, int(round(frac * steps)))))
+    for j in range(1, num_knots + 1):
+        target_t = 1.0 - float(j) / float(num_knots + 1)
+        best_k = min(range(steps), key=lambda k: abs(t_norms[k] - target_t))
+        chosen.add(best_k)
+    return sorted(chosen)
+
+
 def _sample_batch_packed(
     *,
     base_model: torch.nn.Module,
@@ -130,13 +152,18 @@ def _sample_batch_packed(
     cfg_config: Any,
     cfg_drop_t: float,
     device: torch.device,
+    num_trajectory_knots: int = 0,
+    save_knot_velocities: bool = False,
+    capture_rank0: bool = False,
+    traj_out: Optional[list[dict[str, Any]]] = None,
 ) -> tuple[list[torch.Tensor], list[torch.Tensor], list[torch.Tensor], list[torch.Tensor], float, dict[str, Any]]:
     """Sample P>=1 prompts simultaneously via MAGI-2's native varlen SimplePackedData (B=2P CFG / B=P Late-CFG).
 
     Mathematically equivalent to running each prompt individually at B=2 (cu_seqlens isolates
     each sequence completely inside FA2 / flex_attention), while amortizing per-step overhead
     and lifting A100 MoE expert token batching. Also snapshots exact Teacher ODE midpoint state
-    at t_norm closest to 0.50 at zero extra compute!
+    at t_norm closest to 0.50 and optional multi-knot x(t_k) + v_cfg(t_k) trajectories at zero
+    extra GPU compute!
     """
     from inference.pipeline.preview_data_proxy import ModelInput
     from inference.pipeline.sampler import FlowUniPCMultistepScheduler
@@ -152,10 +179,28 @@ def _sample_batch_packed(
 
     t_list = v_scheds[0].timesteps
     t_norms = t_list.float() / 1000.0
+    t_norms_py = [float(x) for x in t_norms.tolist()]
     mid_step_idx = int(torch.argmin((t_norms - 0.5).abs()).item())
     mid_t_val = float(t_norms[mid_step_idx].item())
     mid_vs: list[torch.Tensor] = [torch.empty(0) for _ in range(P)]
     mid_as: list[torch.Tensor] = [torch.empty(0) for _ in range(P)]
+
+    knot_indices = _select_trajectory_knot_indices(t_norms_py, num_trajectory_knots) if capture_rank0 else []
+    knot_set = set(knot_indices)
+    traj_bufs: list[dict[str, Any]] = [
+        {
+            "teacher_timesteps": t_list.detach().cpu().float(),
+            "step_indices": [],
+            "ts": [],
+            "v_lats": [],
+            "a_lats": [],
+            "vel_step_indices": [],
+            "vel_ts": [],
+            "v_vels": [],
+            "a_vels": [],
+        }
+        for _ in range(P)
+    ]
 
     video_cfgs, audio_cfgs = sampler.precalculate_cfg(t_list, latents[0].shape[2], cfg_config)
     _, _, video_t, video_h, video_w = latents[0].shape
@@ -182,6 +227,13 @@ def _sample_batch_packed(
 
         t_scalar = float(t.reshape(-1)[0].item()) if isinstance(t, torch.Tensor) else float(t)
         t_norm_s = t_scalar / 1000.0
+        if capture_rank0 and idx in knot_set and idx > 0:
+            for i in range(P):
+                traj_bufs[i]["step_indices"].append(int(idx))
+                traj_bufs[i]["ts"].append(round(t_norm_s, 6))
+                traj_bufs[i]["v_lats"].append(latents[i].detach().cpu().to(torch.bfloat16))
+                traj_bufs[i]["a_lats"].append(audio_latents[i].detach().cpu().to(torch.bfloat16))
+
         drop_cfg = (cfg_drop_t > 0.0) and (t_scalar < cfg_drop_t)
 
         if drop_cfg:
@@ -211,10 +263,17 @@ def _sample_batch_packed(
             proc = data_proxy.process_input(mi)
             pred_v, pred_a = data_proxy.process_output(base_model(*proc))
             for i in range(P):
-                if pred_v.numel() > 0:
-                    latents[i] = v_scheds[i].step(pred_v[i : i + 1], t, latents[i], return_dict=False)[0]
-                if pred_a.numel() > 0:
-                    audio_latents[i] = a_scheds[i].step(pred_a[i : i + 1], t, audio_latents[i], return_dict=False)[0]
+                v_step = pred_v[i : i + 1] if pred_v.numel() > 0 else None
+                a_step = pred_a[i : i + 1] if pred_a.numel() > 0 else None
+                if capture_rank0 and save_knot_velocities and idx in knot_set and v_step is not None and a_step is not None:
+                    traj_bufs[i]["vel_step_indices"].append(int(idx))
+                    traj_bufs[i]["vel_ts"].append(round(t_norm_s, 6))
+                    traj_bufs[i]["v_vels"].append(v_step.detach().cpu().to(torch.bfloat16))
+                    traj_bufs[i]["a_vels"].append(a_step.detach().cpu().to(torch.bfloat16))
+                if v_step is not None:
+                    latents[i] = v_scheds[i].step(v_step, t, latents[i], return_dict=False)[0]
+                if a_step is not None:
+                    audio_latents[i] = a_scheds[i].step(a_step, t, audio_latents[i], return_dict=False)[0]
         else:
             x_v = torch.cat(latents + latents, dim=0)
             x_a = torch.cat(audio_latents + audio_latents, dim=0)
@@ -243,7 +302,7 @@ def _sample_batch_packed(
             for i in range(P):
                 pv_pair = torch.cat([pred_v[i : i + 1], pred_v[P + i : P + i + 1]], dim=0)
                 pa_pair = torch.cat([pred_a[i : i + 1], pred_a[P + i : P + i + 1]], dim=0)
-                latents[i], audio_latents[i], _, _ = sampler.step(
+                latents[i], audio_latents[i], v_cfg_v, v_cfg_a = sampler.step(
                     (pv_pair, pa_pair),
                     latents[i],
                     audio_latents[i],
@@ -254,6 +313,30 @@ def _sample_batch_packed(
                     t,
                     cfg_config=cfg_config,
                 )
+                if capture_rank0 and save_knot_velocities and idx in knot_set and v_cfg_v is not None and v_cfg_a is not None:
+                    traj_bufs[i]["vel_step_indices"].append(int(idx))
+                    traj_bufs[i]["vel_ts"].append(round(t_norm_s, 6))
+                    traj_bufs[i]["v_vels"].append(v_cfg_v.detach().cpu().to(torch.bfloat16))
+                    traj_bufs[i]["a_vels"].append(v_cfg_a.detach().cpu().to(torch.bfloat16))
+
+    if traj_out is not None:
+        traj_out.clear()
+        for i in range(P):
+            tb = traj_bufs[i]
+            rec: dict[str, Any] = {}
+            if capture_rank0 and knot_indices:
+                rec["teacher_timesteps"] = tb["teacher_timesteps"]
+                if tb["v_lats"]:
+                    rec["traj_step_indices"] = tb["step_indices"]
+                    rec["traj_t"] = tb["ts"]
+                    rec["traj_video_latents"] = torch.cat(tb["v_lats"], dim=0)
+                    rec["traj_audio_latents"] = torch.cat(tb["a_lats"], dim=0)
+                if save_knot_velocities and tb["v_vels"]:
+                    rec["traj_vel_step_indices"] = tb["vel_step_indices"]
+                    rec["traj_vel_t"] = tb["vel_ts"]
+                    rec["traj_video_velocities"] = torch.cat(tb["v_vels"], dim=0)
+                    rec["traj_audio_velocities"] = torch.cat(tb["a_vels"], dim=0)
+            traj_out.append(rec)
 
     stats = {
         "total_steps": steps,
@@ -264,6 +347,8 @@ def _sample_batch_packed(
         "prompt_batch_size": P,
         "mid_step_idx": mid_step_idx,
         "mid_t": round(mid_t_val, 5),
+        "saved_knot_count": len(knot_indices),
+        "saved_knot_velocities": bool(capture_rank0 and save_knot_velocities and knot_indices),
     }
     return latents, audio_latents, mid_vs, mid_as, mid_t_val, stats
 
@@ -534,6 +619,17 @@ def main() -> None:
     parser.add_argument("--sparse-rw", type=int, default=20)
     parser.add_argument("--refiner-radius", type=str, default="", help="Optional comma rt,rh,rw override for Refiner")
     parser.add_argument("--save-latents", action="store_true")
+    parser.add_argument(
+        "--save-trajectory-knots",
+        type=int,
+        default=0,
+        help="Capture K intermediate ODE knots along the Teacher Base trajectory + Refiner midpoint (0 = mid only; 10 = community-grade rich traces at 0s GPU overhead)",
+    )
+    parser.add_argument(
+        "--save-knot-velocities",
+        action="store_true",
+        help="Also save exact CFG-guided Teacher velocities v_cfg(t_k) at every captured ODE knot (including t=1.0)",
+    )
     parser.add_argument("--skip-refiner", action="store_true")
     parser.add_argument("--skip-vae", action="store_true", help="Run Refiner and save refiner_video_latent without Stage 4 VAE/MP4")
     parser.add_argument("--refiner-every-n", type=int, default=1, help="Run Refiner on every Nth sample (e.g. 4 = 25%% W1-T7 pairs)")
@@ -851,6 +947,7 @@ def main() -> None:
             mid_vs: list[Optional[torch.Tensor]] = [None] * cur_P
             mid_as: list[Optional[torch.Tensor]] = [None] * cur_P
             mid_t_val: Optional[float] = None
+            traj_extras: list[dict[str, Any]] = [{} for _ in range(cur_P)]
 
             if bool(arm.get("cfg_free", args.base_cfg_free or args.base_lora_pt is not None)):
                 with torch.inference_mode():
@@ -896,7 +993,7 @@ def main() -> None:
                 base_vs, base_as = [bv], [ba]
                 step_stats = ctrl.stats()
             else:
-                # Clean packed varlen path (P=1 -> B=2, P=2 -> B=4, etc.) + exact t~0.5 midpoint snapshot
+                # Clean packed varlen path (P=1 -> B=2, P=2 -> B=4, etc.) + exact t~0.5 midpoint + optional multi-knot ODE capture
                 with torch.inference_mode():
                     base_vs, base_as, m_vs, m_as, mid_t_val, step_stats = _sample_batch_packed(
                         base_model=base_model,
@@ -911,6 +1008,10 @@ def main() -> None:
                         cfg_config=cfg_config,
                         cfg_drop_t=cfg_drop_t,
                         device=device,
+                        num_trajectory_knots=int(args.save_trajectory_knots) if args.save_latents else 0,
+                        save_knot_velocities=bool(args.save_knot_velocities and args.save_latents),
+                        capture_rank0=(rank == 0),
+                        traj_out=traj_extras,
                     )
                     mid_vs = list(m_vs)
                     mid_as = list(m_as)
@@ -943,6 +1044,21 @@ def main() -> None:
                         payload["mid_t"] = float(mid_t_val)
                         payload["mid_video_latent"] = mid_vs[bi].detach().cpu().to(torch.bfloat16)
                         payload["mid_audio_latent"] = mid_as[bi].detach().cpu().to(torch.bfloat16)
+                    if args.save_latents and traj_extras[bi]:
+                        payload["traj_schema_version"] = 2
+                        payload.update(traj_extras[bi])
+                        payload["metadata"] = {
+                            "raw_prompt_en": str(e.get("raw_prompt_en", "")),
+                            "source_dataset": str(e.get("source_dataset", e.get("source_benchmark", ""))),
+                            "category": str(e.get("category", "")),
+                            "director_format": str(e.get("director_format", "")),
+                            "teacher_steps": int(steps),
+                            "teacher_shift": float(eval_cfg.shift),
+                            "cfg_drop_t": float(cfg_drop_t),
+                            "video_cfg": float(eval_cfg.video_txt_guidance_scale),
+                            "audio_cfg": float(eval_cfg.audio_txt_guidance_scale),
+                            "prompt_json": e.get("prompt_json", {}),
+                        }
 
                     final_target = lat_path if (not want_refiner and args.save_latents) else base_lat_tmp
                     tmp_target = final_target.with_suffix(".tmp")
@@ -1157,15 +1273,39 @@ def main() -> None:
                         x_ref = r_sched.step(v_ref, t_r, x_ref, return_dict=False)[0]
                     ref_v = x_ref
             else:
-                ref_v, _ = shim.evaluate_magi2_refiner_with_latent(
-                    context=ctx_gpu,
-                    context_null=context_null_gpu,
-                    latent_video=base_v_gpu,
-                    latent_audio=base_a_gpu,
-                    refiner_width=refiner_width,
-                    refiner_height=refiner_height,
-                    magi2_refiner_num_inference_steps=ref_steps,
-                )
+                ref_mid_capture: dict[str, Any] = {}
+                orig_unipc_step = FlowUniPCMultistepScheduler.step
+                capture_ref_mid = bool(args.save_latents and args.save_trajectory_knots > 0 and ref_steps >= 2 and rank == 0)
+                if capture_ref_mid:
+                    step_ctr = {"n": 0}
+                    target_mid = ref_steps // 2
+
+                    def _wrapped_ref_step(sched_self, model_output, timestep, sample, *s_args, **s_kwargs):
+                        out = orig_unipc_step(sched_self, model_output, timestep, sample, *s_args, **s_kwargs)
+                        idx_cur = step_ctr["n"]
+                        step_ctr["n"] += 1
+                        if idx_cur == target_mid:
+                            t_sc = float(timestep.reshape(-1)[0].item()) if isinstance(timestep, torch.Tensor) else float(timestep)
+                            lat_next = out[0] if isinstance(out, tuple) else out
+                            ref_mid_capture["refiner_mid_step_idx"] = int(idx_cur)
+                            ref_mid_capture["refiner_mid_t"] = round(t_sc / 1000.0, 6)
+                            ref_mid_capture["refiner_mid_video_latent"] = lat_next.detach().cpu().to(torch.bfloat16)
+                        return out
+
+                    FlowUniPCMultistepScheduler.step = _wrapped_ref_step  # type: ignore[method-assign]
+                try:
+                    ref_v, _ = shim.evaluate_magi2_refiner_with_latent(
+                        context=ctx_gpu,
+                        context_null=context_null_gpu,
+                        latent_video=base_v_gpu,
+                        latent_audio=base_a_gpu,
+                        refiner_width=refiner_width,
+                        refiner_height=refiner_height,
+                        magi2_refiner_num_inference_steps=ref_steps,
+                    )
+                finally:
+                    if capture_ref_mid:
+                        FlowUniPCMultistepScheduler.step = orig_unipc_step  # type: ignore[method-assign]
         _sync()
         dt_ref = time.perf_counter() - t_ref0
 
@@ -1199,6 +1339,8 @@ def main() -> None:
                 payload["refiner_seed"] = refiner_seed
                 payload["refiner_radius"] = ref_rad_str or "2,2,2"
                 payload["refiner_video_latent"] = ref_v.detach().cpu().to(torch.bfloat16)
+                if not use_ref_cfg_free and ref_mid_capture:
+                    payload.update(ref_mid_capture)
                 assert async_writer is not None
                 async_writer.submit(payload, lat_path.with_suffix(".tmp"), lat_path, unlink_path=base_lat_path)
             elif base_lat_path.is_file():

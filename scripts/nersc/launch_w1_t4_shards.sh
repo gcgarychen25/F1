@@ -2,21 +2,26 @@
 # Launch parallel 2-node (8x A100-80GB) W1-T4 Teacher trace generation shards on Perlmutter.
 #
 # Covers prompts [START_IDX, END_IDX) (default 0..400 of f1_train1000.json) across N_SHARDS
-# (default 8 -> 50 prompts/shard, ~4.3 hrs/shard inside a 06:00:00 wall limit).
+# (default 16 -> 25 prompts/shard, ~2.3 hrs/shard inside a 04:30:00 wall limit on gpu_regular).
+# Saves community-grade rich ODE traces (init noise, ~10-12 intermediate x(t_k) knots +
+# exact CFG Teacher velocities v_cfg(t_k), midpoint, clean x_0, Refiner midpoint + clean 1080p
+# latent, and full prompt/config metadata) at zero extra GPU compute!
 # Already-banked traces in ${OUTPUT_ROOT}/clean50_cfg350 (e.g. the 16 pilot traces) are
 # automatically skipped by run_f1_batch.py with zero wasted compute.
 #
 # Usage:
 #   SBATCH_ACCOUNT=<NERSC_ACCOUNT> bash scripts/nersc/launch_w1_t4_shards.sh --dry-run
-#   bash scripts/nersc/launch_w1_t4_shards.sh -A <NERSC_ACCOUNT> [--shards 8] [--time 06:00:00]
+#   bash scripts/nersc/launch_w1_t4_shards.sh -A <NERSC_ACCOUNT> [--shards 16] [--time 04:30:00]
 
 set -euo pipefail
 
-N_SHARDS="${N_SHARDS:-8}"
+N_SHARDS="${N_SHARDS:-16}"
 START_IDX="${START_IDX:-0}"
 END_IDX="${END_IDX:-400}"
-WALL_TIME="${WALL_TIME:-06:00:00}"
+WALL_TIME="${WALL_TIME:-04:30:00}"
 REFINER_EVERY_N="${REFINER_EVERY_N:-3}"
+TRAJ_KNOTS="${TRAJ_KNOTS:-10}"
+SAVE_VELOCITIES="${SAVE_VELOCITIES:-1}"
 QOS="${QOS:-regular}"
 ACCOUNT="${SBATCH_ACCOUNT:-}"
 DRY_RUN=0
@@ -28,11 +33,13 @@ Usage: launch_w1_t4_shards.sh [options]
 Options:
   --dry-run                Print exact sbatch commands without submitting
   -A, --account <ACCT>     Slurm account (defaults to $SBATCH_ACCOUNT)
-  --shards <N>             Number of parallel 2-node shards (default: 8)
+  --shards <N>             Number of parallel 2-node shards (default: 16 -> ~2.3h wall)
   --start <IDX>            Start prompt index (default: 0)
   --end <IDX>              End prompt index, exclusive (default: 400)
-  --time <HH:MM:SS>        Slurm wall limit per shard (default: 06:00:00)
-  --refiner-every-n <N>    Run Refiner latent capture every Nth prompt (default: 3)
+  --time <HH:MM:SS>        Slurm wall limit per shard (default: 04:30:00)
+  --refiner-every-n <N>    Run Refiner latent capture every Nth prompt (default: 3 -> ~134 pairs)
+  --traj-knots <K>         Number of intermediate Base ODE knots to save (default: 10)
+  --no-velocities          Skip saving CFG Teacher velocities v_cfg(t_k) at knots
   --qos <QOS>              Slurm QoS (default: regular)
   -h, --help               Show this help
 EOF
@@ -67,6 +74,14 @@ while [[ $# -gt 0 ]]; do
         --refiner-every-n)
             REFINER_EVERY_N="${2:?Missing argument for $1}"
             shift 2
+            ;;
+        --traj-knots)
+            TRAJ_KNOTS="${2:?Missing argument for $1}"
+            shift 2
+            ;;
+        --no-velocities)
+            SAVE_VELOCITIES=0
+            shift
             ;;
         --qos)
             QOS="${2:?Missing argument for $1}"
@@ -128,8 +143,13 @@ echo "  Prompts : ${PROMPTS_JSON} [${START_IDX}:${END_IDX}] (${TOTAL_PROMPTS} pr
 echo "  Output  : ${OUTPUT_ROOT}/clean50_cfg350 (banked traces detected: ${BANKED_COUNT}; auto-skipped)"
 echo "  Arms    : ${ARMS_JSON}"
 echo "  Emb dir : ${EMB_DIR}"
-echo "  Slurm   : -A ${DISPLAY_ACCOUNT} --qos=${QOS} --time=${WALL_TIME} --refiner-every-n ${REFINER_EVERY_N}"
+echo "  Slurm   : -A ${DISPLAY_ACCOUNT} --qos=${QOS} --time=${WALL_TIME} --refiner-every-n ${REFINER_EVERY_N} --traj-knots ${TRAJ_KNOTS} save_vel=${SAVE_VELOCITIES}"
 echo "============================================================================"
+
+VEL_FLAG=""
+if [[ "${SAVE_VELOCITIES}" == "1" ]]; then
+    VEL_FLAG=" --save-knot-velocities"
+fi
 
 for (( i = 0; i < N_SHARDS; i++ )); do
     s_start=$(( START_IDX + (i * TOTAL_PROMPTS) / N_SHARDS ))
@@ -138,7 +158,7 @@ for (( i = 0; i < N_SHARDS; i++ )); do
         continue
     fi
     job_name="$(printf 'f1-w1t4-s%02d-%03d_%03d' "${i}" "${s_start}" "${s_end}")"
-    shard_extra="--slice ${s_start}:${s_end} --skip-vae --save-latents --refiner-every-n ${REFINER_EVERY_N} --emb-dir ${EMB_DIR}"
+    shard_extra="--slice ${s_start}:${s_end} --skip-vae --save-latents --save-trajectory-knots ${TRAJ_KNOTS}${VEL_FLAG} --refiner-every-n ${REFINER_EVERY_N} --emb-dir ${EMB_DIR}"
 
     if (( DRY_RUN == 1 )); then
         printf 'BASE_DIR="%s" PROMPTS_JSON="%s" OUTPUT_ROOT="%s" ARMS_JSON="%s" EXTRA_ARGS="%s" sbatch -A "%s" --qos=%s --job-name=%s --time=%s --export=ALL "%s"\n' \
