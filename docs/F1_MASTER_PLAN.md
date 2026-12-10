@@ -84,7 +84,7 @@ Every 10-second `1080p @ 25fps` synchronized stereo video passes through 4 heter
 flowchart LR
     T0["Stage 0 (DONE)<br/>W1-T1: Bringup + Profile<br/>(~6 A100-hrs)"] --> T05["Stage 0.5 (DONE)<br/>Stage 1: 0.39s | Stage 4: 4.57s<br/>(~0.6 A100-hrs)"]
     T05 --> T4a["W1-T4a (DONE)<br/>UniPC 50 vs 100 Gate<br/>(~16 A100-hrs)"]
-    T05 --> T2["W1-T2 (DEV16 DONE)<br/>16-Prompt Fair Ref + Eval<br/>(+84 clips w/ grant)"]
+    T05 --> T2["W1-T2 (DEV16 DONE)<br/>16-Prompt Fair Ref + Eval<br/>(+84 clips in W2-T5)"]
     T05 --> T3["W1-T3 (DEV16 DONE)<br/>TeaCache + cfg750 + rad111<br/>(324.9s = 2.12x Fair)"]
     T05 --> T5["W1-T5 (DONE)<br/>AP79 vs Naive79 + rad111<br/>(284.9s = 2.41x Fair)"]
     T05 --> T6s["W1-T6 Smoke (DONE)<br/>114B LoRA + DMD2 Verified<br/>(25.4s ODE / 70.1s DMD2)"]
@@ -125,14 +125,14 @@ flowchart LR
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: |
 | **Stage 0 (`W1-T1`)** | Bringup, `sm_80` patch, NCCL fix, 4-stage baseline profile (`Job 62821294`) | Sequential | 8 (2n) | 0.5 hr | **`~6`** *(actual)* | **DONE** |
 | **Stage 0.5** | Stage 1 (`fla` + `null_emb` cache) + Stage 4 (eager + 4/8-GPU `turbo_vae`) (`Job 62823790`) | Sequential | 8 (2n) | 0.08 hr | **`~0.6`** *(actual)* | **DONE** |
-| **W1-T4a** | **GATE PASSED:** `FlowUniPC` **50-step vs 100-step** + Late-CFG parity probe (`f1_probe4`, 20 clips, `Jobs 62841648/62848011/62851075/62851598`) — locked `50`-step Teacher (`2×` cheaper `W1-T4`) & `cfg_drop_t=750` | Parallel w/ T2/T3/T5 | 8 (2n) | 2.0 hr | **`~16`** *(actual)* | **DONE** |
+| **W1-T4a** | **GATE PASSED (Re-Verified on 11 Clips):** `FlowUniPC` **50-step vs 100-step** + Late-CFG parity probe (`f1_probe4`, 20 clips, `Jobs 62841648/62848011/62851075/62851598`) + expanded 7-clip `f1_eval16` visual/pixel-crop/spectrogram audit — **locked `50`-step `clean50_cfg350` Teacher** (`2×` cheaper `W1-T4`) & `cfg_drop_t=750` | Parallel w/ T2/T3/T5 | 8 (2n) | 2.0 hr | **`~16`** *(actual)* | **DONE** |
 | **W1-T2** | Locked **100-prompt** public suite (`25 VBench + 25 VBench-2.0 + 50 VABench`) pre-encoded (`Job 62841389`, `12.93 s`); **`f1_eval16` (16-prompt dev slice) COMPLETE & SCORED (`Jobs 62867984, 62875991`)**; remaining 84 clips scheduled in `W2-T5` | Parallel shards | 8 (2n) | 2.4 hrs *(dev16)* | **`~20`** *(dev16 actual)* | **DEV16 DONE** |
 | **W1-T3** | Training-free baseline (`TeaCache` + calibrated `shift=7.0` `cfg_drop_t=750`): `probe4` (`62860834, 62867950`) + **full `f1_eval16` (`62874259, 62878883`, `324.9 s` E2E = `2.12×` vs Fair, beats Fair on DINO/T2V/SyncNet2!)** | Sequential | 8 (2n) | 1.5 hrs *(dev16)* | **`~15`** *(actual)* | **DEV16 DONE** |
 | **W1-T5** | Audio-Preserving vs Naive 3D Sparse Attention (`69%/79%/85%`) + Refiner `(1,1,1)` sweep: `probe4` (`62853812, 62861643`) + **full `f1_eval16` AP79 vs Naive79 (`62874259, 62878884, 62879376, 62882359`, `284.9 s` E2E = `2.41×` vs Fair, best DeSync `0.681 s`!)** | Sequential | 8 (2n) | 3.0 hrs | **`~24`** *(actual)* | **DONE** |
 | **W1-T6 Smoke** | **GATE PASSED:** Live 8-GPU 114B Shared-Base Multi-LoRA (`r=128`, `376` modules, `4.13 GB` all 3 banks) ODE Warm-Start (`-76.0%` loss in 5 steps, `25.43 s/step`, `62.26 GB`) + full 3-model Phased-DMD2 (`70.15 s/step`, `70.68 GB`) (`Job 62853449`) | Sequential | 8 (2n) | 0.11 hr | **`~0.9`** *(actual)* | **DONE** |
 | **W1-T5b** | **GATE PASSED (`Job 62884888`):** Chunked CUTLASS `torch._grouped_mm` in `_DifferentiableMHMoEFwd.backward` — warm bwd `21.81 s → 14.27 s` (`1.53×`), ODE `25.43 s → 17.91 s` (`1.42×`, `65.22 GB`), DMD2 `70.15 s → 56.05 s` (`1.25×`, `73.58 GB`), exact loss parity (`0.2405` vs `0.2404`) | Sequential | 8 (2n) | 0.1 hr | **`~2`** *(actual)* | **DONE** |
 | **Full-Pipeline E2E Gate** | **GATE PASSED (`Jobs 62898048, 62898420, 62898597`):** Real 4-stage end-to-end chain (`W1-T6` 8 steps → `W2-T1` 6 steps w/ Critic GAN + `AP79` → `W1-T7` 6 steps 1080p Refiner → Distilled `8×1 + 1×1` `1080p` stereo `.mp4`) on real `W1-T4` pilot traces; caught & fixed 6 production bugs (`~42 s` warm E2E verified!) | Sequential | 8 (2n) | 0.4 hr *(incl. iters)* | **`~3.2`** *(actual = `0.8` node-hrs)* | **DONE** |
-| **W1-T4** | Pre-encode `f1_train10k.json` (`0.42` hrs) + self-generate remaining **`384` Base traces + `116` Refiner `(1,1,1)` latent pairs** (total `400` Base + `120` Refiner; **`16/400` pilot + `4` Refiner pairs ALREADY BANKED `Job 62891475`**, `278.2 s` Base + `82.6 s` Refiner, `mid_t=0.488`, `0.02 s` async Lustre) | Parallel (8 shards via `launch_w1_t4_shards.sh`) | 64 | 4.3 hrs *(6h wall)* | **`~265`** *(remaining)* | **PILOT16 DONE — READY TO SCALE** |
+| **W1-T4** | Pre-encode `f1_train10k.json` (`0.42` hrs) + self-generate remaining **`384` `50`-step `clean50_cfg350` Base traces + `~118–130` Refiner `(1,1,1)` latent pairs** (total `400` Base + `≥120` Refiner via `--refiner-every-n 3`; **`16/400` pilot + `4` Refiner pairs ALREADY BANKED `Job 62891475`**, `278.2 s` Base + `82.6 s` Refiner, `mid_t=0.488`, `0.02 s` async Lustre) | Parallel (8 shards via `launch_w1_t4_shards.sh`) | 64 | 4.3 hrs *(6h wall)* | **`~265`** *(remaining)* | **PILOT16 DONE — READY TO SCALE** |
 | **W1-T6** | Lean Base `ODE + CFG=1` Phased LoRA Warm-Start (**`600` steps**, exact `mid_t`, **`p(t=1.0)=0.15`**, `70%` Dense → `30%` `AP79`, **live `18.4 s/step`** avg, `69.8 GB`, rolling ckpt + `WallClockGuard`) — `batch=1` (`8× A100`) or `batch=2` (`DP=2` / `grad_accum=2`) | Seq (after T4) // T7 | 8–16 (2–4n) | 3.1 hrs *(4.5h wall)* | **`~25–50`** *(`6–12.5` node-hrs)* | **VERIFIED — READY TO SCALE** |
 | **W1-T7** | 1080p Refiner **Direct `1`-step `CFG=1`** LoRA Distillation (**locked `(1,1,1)`**, `120` pairs, `cp=8`, `16K` chunked MLP, `500` steps @ **live `50.2 s/step`**, `67.7 GB`, rolling ckpt + `WallClockGuard`) — `batch=1` (`8× A100`) or `batch=2` (`DP=2`) | Parallel w/ T6 | 8–16 (2–4n) | 7.0 hrs *(8.5h wall)* | **`~56–112`** *(`14–28` node-hrs)* | **VERIFIED — READY TO SCALE** |
 | **W1-T8** | Week-1 eval gate (`f1_eval16` + `100`-prompt checkpoint: Warm-Start Base `8×1` + Distilled `1`-step Refiner, `~42 s/clip`) | Sequential gate | 16–32 | 0.5 hr | **`~15`** | Pending |
@@ -144,7 +144,7 @@ flowchart LR
 
 ---
 
-### Compute Budget Tiers & Compute Allocation & Budget Tiers
+### Compute Budget Tiers & Allocation Headroom
 
 > [!IMPORTANT]
 > **Compute Budget & Scale Readiness (`2026-12-10`):** **`696` GPU node-hrs are available & ready to scale**, with full HPC rolling-checkpoint, distributed `WallClockGuard` (`SIGUSR1@600` + `SLURM_JOB_END_TIME`), `--auto-resume`, Step-10 ETA recalibration, and divergence-abort safety armor wired into both production trainers. With our live-verified full-pipeline timings (`W1-T6` `18.4 s/step`, `W1-T7` `50.2 s/step`, `W2-T1` `59.5 s/step` `5:1` avg), the **entire remaining Tier 2 F1 roadmap through final 100-prompt evaluation fits cleanly in `218–319` GPU node-hrs (`~870–1,275` A100-hrs)** — leaving **`377–478` node-hrs** of headroom inside the `696` GPU node-hr allocation!
